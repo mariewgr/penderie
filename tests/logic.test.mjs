@@ -7,3 +7,11 @@ test('valise : un jour par date, peu de chaussures', () => { for (const bag of [
 test('garde-robe vide ou partielle', () => { assert.deepEqual(L.makeLook({}), []); assert.equal(L.packLocally({}, { start: '2026-01-01', end: '2026-01-02', tmin: 1, tmax: 2 }).days.length, 2); });
 test('réponses de Claude filtrées', () => { const c = L.catalog(items), r = L.cleanPack({ days: [{ date: '2026-07-02', label: 'x', items: [1, 1, 999, 0] }], extras: [{ name: 'a', qty: 99 }], missing: [], note: '' }, { start: '2026-07-01', end: '2026-07-02' }, c.back, items); assert.deepEqual(r.days[1].items, ['v001']); assert.equal(r.extras[0].qty, 30); });
 test('dates au changement d’heure', () => { assert.equal(L.range('2026-03-27', '2026-03-31').length, 5); assert.equal(L.addDays('2026-10-24', 2), '2026-10-26'); });
+test('tenue du soir : indépendante de la journée', () => {
+  const j = { items: ['a'], note: 'x' }, s = { items: ['b'] };
+  let p = L.withSlot(j, 'soir', s); assert.deepEqual(p, { ...j, soir: s });
+  assert.deepEqual(L.withSlot(p, '', { items: ['c'] }), { items: ['c'], soir: s });
+  assert.deepEqual(L.withSlot(p, '', null), { items: [], soir: s }); assert.deepEqual(L.withSlot(p, 'soir', null), j);
+  assert.equal(L.withSlot(j, '', null), null); assert.deepEqual(L.withSlot(undefined, 'soir', s), { items: [], soir: s }); assert.deepEqual(L.slotOf(undefined, 'soir').items, []);
+});
+test('valise : les tenues du soir comptent, hors dates non', () => { const m = L.packed({ days: [{ date: '2026-07-01', items: ['a', 'b'] }], soirs: { '2026-07-01': ['b', 'c'], '2026-08-01': ['z'] } }); assert.deepEqual([...m], [['a', 1], ['b', 2], ['c', 1]]); });

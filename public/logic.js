@@ -59,7 +59,16 @@ export function basics(trip, n) {
   if (a.includes('neige')) e.push(['Sous-couche thermique', 2], ['Pantalon de ski', 1]);
   return e.map(([name, qty]) => ({ name, qty }));
 }
-export const packed = trip => { const m = new Map(); for (const d of trip.days ?? []) for (const id of d.items) m.set(id, (m.get(id) ?? 0) + 1); return m; };
+// Les tenues du soir d'un voyage sont rangées par date dans trip.soirs : refaire la valise ne les efface pas.
+export const packed = trip => { const m = new Map(); for (const d of trip.days ?? []) for (const id of [...d.items, ...(trip.soirs?.[d.date] ?? [])]) m.set(id, (m.get(id) ?? 0) + 1); return m; };
+
+// Un jour planifié : { items, note } pour la journée, et soir: { items, note } s'il y a une tenue du soir.
+export const slotOf = (plan, soir) => (soir ? plan?.soir : plan) ?? { items: [] };
+export function withSlot(plan, soir, look) {
+  const { soir: s, ...jour } = plan ?? { items: [] }, p = soir ? { ...jour, soir: look } : { ...(look ?? { items: [] }), soir: s };
+  if (!p.soir?.items?.length) delete p.soir;
+  return p.items.length || p.soir ? p : null;
+}
 
 // Claude reçoit des numéros courts ; on revient aux identifiants en écartant ce qui n'existe pas.
 export function catalog(items) {

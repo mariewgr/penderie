@@ -5,7 +5,7 @@ const { CATS, COLORS, WARM, STYLES, ACTS, iso, day, addDays } = L;
 const $ = s => document.querySelector(s), esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8), today = () => iso(new Date()), cap = s => s[0].toUpperCase() + s.slice(1);
 const fmt = (s, o) => new Intl.DateTimeFormat('fr-FR', o).format(day(s)), long = s => cap(fmt(s, { weekday: 'long', day: 'numeric', month: 'long' })), short = s => fmt(s, { day: 'numeric', month: 'short' });
-const I = { garde: 'M5 3h14v16H5zM12 3v16M10 10v2M14 10v2M7 19v2M17 19v2', tenues: 'M10.5 6.5a1.7 1.7 0 1 1 2.3 1.6c-.6.2-.8.6-.8 1.2v1l8 5.4c.9.6.5 2.3-.8 2.3H4.8c-1.3 0-1.7-1.700-.8-2.300l8-5.400', calendrier: 'M4 6h16v14H4zM4 10.500h16M8 3.500v4M16 3.500v4', voyages: 'M4 8h16v12H4zM9 8V4h6v4M8.500 8v12M15.500 8v12', plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6L6 18', ok: 'M5 12.500l4.500 4.500L19 7.500', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20.500c1-4 4-5.500 7.500-5.500s6.500 1.500 7.500 5.500', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', star: 'M12 3l2 6.500 6.500 2.500-6.500 2.500L12 21l-2-6.500L3.500 12 10 9.500z' };
+const I = { garde: 'M5 3h14v16H5zM12 3v16M10 10v2M14 10v2M7 19v2M17 19v2', tenues: 'M10.5 6.5a1.7 1.7 0 1 1 2.3 1.6c-.6.2-.8.6-.8 1.2v1l8 5.4c.9.6.5 2.3-.8 2.3H4.8c-1.3 0-1.7-1.700-.8-2.300l8-5.400', calendrier: 'M4 6h16v14H4zM4 10.500h16M8 3.500v4M16 3.500v4', voyages: 'M4 8h16v12H4zM9 8V4h6v4M8.500 8v12M15.500 8v12', lune: 'M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z', plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6L6 18', ok: 'M5 12.500l4.500 4.500L19 7.500', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20.500c1-4 4-5.500 7.500-5.500s6.500 1.500 7.500 5.500', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', star: 'M12 3l2 6.500 6.500 2.500-6.500 2.500L12 21l-2-6.500L3.500 12 10 9.500z' };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
 const VIEWS = { garde: 'Garde-robe', tenues: 'Tenues', calendrier: 'Calendrier', voyages: 'Voyages' };
 
@@ -16,6 +16,10 @@ const F = { cat: '', q: '', warm: 0 }, C = { month: today().slice(0, 7), sel: to
 const chains = {};
 function persist(key, f) { return chains[key] = (chains[key] ?? Promise.resolve()).then(f).catch(e => { console.error(e); toast("Pas enregistré. Vérifie ta connexion, puis recommence."); }); }
 function put(c, id, data) { D[c][id] = data; const copy = structuredClone(data); return persist(c + id, () => store.put(c, id, copy)); }
+// Tenue d'un jour : s vaut 'soir' pour le soir, '' pour la journée.
+const setPlan = (d, s, o) => { const p = L.withSlot(D.plans[d], s, o); return p ? put('plans', d, p) : D.plans[d] && del('plans', d); };
+const backPlan = (d, old) => { old ? put('plans', d, old) : del('plans', d); render(); };
+const longSlot = (d, s) => long(d) + (s ? ', soir' : '');
 function del(c, id) { delete D[c][id]; return persist(c + id, () => store.del(c, id)); }
 let toastT; const toastEl = $('#toast');
 function toast(msg, undo, done) {
@@ -35,7 +39,7 @@ const chips = (o, cur, a, wrap) => `<div class="chips ${wrap ? 'wrap' : ''}">${O
 const opts = (o, cur) => Object.entries(o).map(([k, v]) => `<option value="${esc(k)}" ${String(cur) === k ? 'selected' : ''}>${esc(v)}</option>`).join('');
 const mini = ids => { const a = L.sortLook(ids, D.items), s = a.find(i => D.items[i].cat === 'chaussure'); return a.length > 4 && s ? [...a.filter(i => i !== s && D.items[i].cat !== 'accessoire').slice(-3), s] : a.slice(0, 4); };
 const strip = ids => `<div class="strip all">${alive(ids).map(i => tile(i, 'item')).join('')}</div>`;
-const worn = id => Object.entries(D.plans).filter(([d, p]) => d <= today() && p.items?.includes(id)).length;
+const worn = id => Object.entries(D.plans).filter(([d, p]) => d <= today() && (p.items?.includes(id) || p.soir?.items.includes(id))).length;
 const newest = c => Object.entries(D[c]).sort((a, b) => (b[1].at ?? 0) - (a[1].at ?? 0));
 
 // ---------- Vues ----------
@@ -53,14 +57,15 @@ const V = {
       ${all.length ? `<div class="grid">${all.map(([id, o]) => `<div class="it"><button class="tile" data-a="outfit" data-x="${id}" aria-label="${esc(o.name)}">${look(o.items)}</button><span class="n">${esc(o.name)}</span></div>`).join('')}</div>` : `<div class="empty"><h2>Aucune tenue enregistrée</h2><p>Compose une tenue et garde-la pour la remettre au calendrier en un geste.</p></div>`}`;
   },
   calendrier() {
-    const [y, m] = C.month.split('-').map(Number), off = (new Date(y, m - 1, 1).getDay() + 6) % 7, n = new Date(y, m, 0).getDate(), p = D.plans[C.sel], ids = alive(p?.items), trips = Object.entries(D.trips);
-    const cell = d => { const a = alive(D.plans[d]?.items), t = trips.some(([, t]) => t.start <= d && d <= t.end); return `<button class="d ${t ? 'away' : ''} ${d === today() ? 'now' : ''}" data-a="day" data-x="${d}" aria-pressed="${d === C.sel}" aria-label="${long(d)}${a.length ? ', tenue prévue' : ''}${t ? ', en voyage' : ''}"><span class="num">${+d.slice(8)}</span>${a.length ? look(mini(a)) : ''}</button>`; };
+    const [y, m] = C.month.split('-').map(Number), off = (new Date(y, m - 1, 1).getDay() + 6) % 7, n = new Date(y, m, 0).getDate(), trips = Object.entries(D.trips);
+    const cell = d => { const j = alive(D.plans[d]?.items), s = alive(D.plans[d]?.soir?.items), a = j.length ? j : s, t = trips.some(([, t]) => t.start <= d && d <= t.end); return `<button class="d ${t ? 'away' : ''} ${d === today() ? 'now' : ''}" data-a="day" data-x="${d}" aria-pressed="${d === C.sel}" aria-label="${long(d)}${j.length ? ', tenue prévue' : ''}${s.length ? ', tenue du soir prévue' : ''}${t ? ', en voyage' : ''}"><span class="num">${+d.slice(8)}</span>${s.length ? ic('lune') : ''}${a.length ? look(mini(a)) : ''}</button>`; };
+    const slot = s => { const p = L.slotOf(D.plans[C.sel], s), ids = alive(p.items); return `<div class="stack ${s ? 'sec' : ''}"><h3 class="row">${s ? ic('lune') + 'Soir' : 'Journée'}</h3>${ids.length ? `${p.note ? `<p class="mute">${esc(p.note)}</p>` : ''}<div class="grid">${ids.map(i => tile(i, 'item')).join('')}</div><div class="row"><button class="b go" data-a="planEdit" data-x="${s}">Modifier</button><button class="b" data-a="planSave" data-x="${s}">Garder cette tenue</button><button class="b bad" data-a="planDel" data-x="${s}">Retirer</button></div>`
+      : `<p class="mute">${s ? 'Pas de tenue du soir.' : 'Rien de prévu en journée.'}</p><div class="row"><button class="b ${s ? '' : 'go'}" data-a="planEdit" data-x="${s}">Composer</button><button class="b" data-a="planPick" data-x="${s}">Mes tenues</button><button class="b" data-a="planIdeas" data-x="${s}">${ic('star')}Proposer</button></div>`}</div>`; };
     const trip = trips.find(([, t]) => t.start <= C.sel && C.sel <= t.end);
     return `<div class="cols"><section><div class="row sp"><button class="ic" data-a="month" data-x="-1" aria-label="Mois précédent">${ic('left')}</button><h2>${cap(new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 1)))}</h2><button class="ic" data-a="month" data-x="1" aria-label="Mois suivant">${ic('right')}</button></div>
       <div class="cal">${['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'].map(x => `<b>${x}</b>`).join('')}${'<i></i>'.repeat(off)}${Array.from({ length: n }, (_, i) => cell(`${C.month}-${String(i + 1).padStart(2, '0')}`)).join('')}</div></section>
       <section class="stack"><h2>${long(C.sel)}</h2>${trip ? `<button class="b" data-a="trip" data-x="${trip[0]}">${ic('voyages')}${esc(trip[1].dest)}</button>` : ''}
-      ${ids.length ? `${p.note ? `<p class="mute">${esc(p.note)}</p>` : ''}<div class="grid">${ids.map(i => tile(i, 'item')).join('')}</div><div class="row"><button class="b go" data-a="planEdit">Modifier</button><button class="b" data-a="planSave">Garder cette tenue</button><button class="b bad" data-a="planDel">Retirer</button></div>`
-        : `<p class="mute">Rien de prévu ce jour-là.</p><div class="row"><button class="b go" data-a="planEdit">Composer</button><button class="b" data-a="planPick">Mes tenues</button><button class="b" data-a="ideas" data-x="plan">${ic('star')}Proposer</button></div>`}</section></div>`;
+      ${slot('')}${slot('soir')}</section></div>`;
   },
   voyages() {
     if (tripId && D.trips[tripId]) return tripView(tripId, D.trips[tripId]); tripId = null;
@@ -82,11 +87,11 @@ function tripView(id, t) {
     ${busy === id ? `<p class="b">Je prépare ta valise… ${store.mode === 'supabase' ? 'Cela peut prendre une minute.' : ''}</p>` : !t.days?.length ? `<button class="b go" data-a="pack">${ic('star')}Préparer ma valise</button>` : `
     ${t.note ? `<p>${esc(t.note)}</p>` : ''}
     <div class="cols"><section class="stack"><h2>Dans la valise</h2><div class="bar" role="img" aria-label="${p.done} sur ${p.total}"><i style="width:${p.total ? p.done / p.total * 100 : 0}%"></i></div><p class="mute">${p.done} sur ${p.total} dans la valise</p>
-      ${Object.keys(CATS).map(c => { const l = use.filter(([i]) => D.items[i].cat === c); return l.length ? `<div><h3>${CATS[c]}</h3>${l.map(([i, n]) => chk(i, D.items[i].name, n > 1 ? `porté ${n} jours` : '', `<span class="tile">${pic(i)}</span>`)).join('')}</div>` : ''; }).join('')}
+      ${Object.keys(CATS).map(c => { const l = use.filter(([i]) => D.items[i].cat === c); return l.length ? `<div><h3>${CATS[c]}</h3>${l.map(([i, n]) => chk(i, D.items[i].name, n > 1 ? `porté ${n} fois` : '', `<span class="tile">${pic(i)}</span>`)).join('')}</div>` : ''; }).join('')}
       <div><h3>À ne pas oublier</h3>${(t.extras ?? []).map(e => chk('x:' + e.name, e.name, e.qty > 1 ? `× ${e.qty}` : '')).join('')}</div>
       <form class="row" data-f="extra"><input id="extra" aria-label="Ajouter à la liste" placeholder="Ajouter à la liste" style="flex:1" required maxlength="80"><button class="b">Ajouter</button></form>
       ${t.missing?.length ? `<div class="sec"><h3>Il te manque peut-être</h3><p>${t.missing.map(esc).join(', ')}</p></div>` : ''}</section>
-    <section class="stack"><h2>Tenue par jour</h2>${t.days.map((d, n) => `<div class="stack"><div class="row sp"><div><h3>${long(d.date)}</h3><p class="mute">${esc(d.label)}</p></div><button class="b" data-a="tripDay" data-x="${n}">Changer</button></div>${strip(d.items)}</div>`).join('')}
+    <section class="stack"><h2>Tenue par jour</h2>${t.days.map((d, n) => `<div class="stack"><div class="row sp"><div><h3>${long(d.date)}</h3><p class="mute">${esc(d.label)}</p></div><button class="b" data-a="tripDay" data-x="${n}">Changer</button></div>${strip(d.items)}${alive(t.soirs?.[d.date]).length ? `<div class="row sp"><h3 class="row">${ic('lune')}Soir</h3><div class="row"><button class="b" data-a="tripSoir" data-x="${n}">Changer</button><button class="b bad" data-a="tripSoirDel" data-x="${d.date}">Retirer</button></div></div>${strip(t.soirs[d.date])}` : `<button class="b" data-a="tripSoir" data-x="${n}">${ic('lune')}Ajouter une tenue du soir</button>`}</div>`).join('')}
       <div class="row sec"><button class="b go" data-a="tripPlan">${ic('calendrier')}Mettre au calendrier</button><button class="b" data-a="pack">Refaire la valise</button></div></section></div>`}`;
 }
 function render() {
@@ -101,7 +106,7 @@ function go(v) { view = v; if (location.hash.slice(1) !== v) history.replaceStat
 const sheet = $('#sheet');
 function show(title, fn) { sheetFn = () => { sheet.innerHTML = `<div class="sh"><div class="top"><h2>${esc(title)}</h2><button class="ic" data-a="close" aria-label="Fermer">${ic('x')}</button></div><div class="stack">${fn()}</div></div>`; if (!toastEl.hidden) sheet.append(toastEl); }; sheetFn(); if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; }
 const again = () => { const y = sheet.scrollTop; sheetFn?.(); sheet.scrollTop = y; };
-sheet.addEventListener('close', () => { sheetFn = null; document.body.append(toastEl); sheet.innerHTML = ''; render(); });
+sheet.addEventListener('close', () => { if (sheet.open) return render(); /* déjà rouvert */ sheetFn = null; document.body.append(toastEl); sheet.innerHTML = ''; render(); });
 sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
 
 // ---------- Fiche vêtement ----------
@@ -120,11 +125,11 @@ function composer(o) {
 }
 // ---------- Idées ----------
 let G = null;
-function ideas(plan) {
-  G = { plan, temp: 18, style: 'casual', text: '', ids: null, why: '', wait: false };
-  show(plan ? long(C.sel) : 'Proposer une tenue', () => `${chips(STYLES, G.style, 'gstyle', 1)}<label class="f">Température : ${G.temp} °C<input id="g-temp" type="range" min="-5" max="35" value="${G.temp}"></label>${store.mode === 'supabase' ? `<label class="f">Occasion (facultatif)<input id="g-text" value="${esc(G.text)}" placeholder="Entretien, concert, brunch…" maxlength="200"></label>` : ''}
+function ideas(plan, slot = '') {
+  G = { plan, slot, temp: 18, style: slot ? 'soirée' : 'casual', text: '', ids: null, why: '', wait: false };
+  show(plan ? longSlot(C.sel, slot) : 'Proposer une tenue', () => `${chips(STYLES, G.style, 'gstyle', 1)}<label class="f">Température : ${G.temp} °C<input id="g-temp" type="range" min="-5" max="35" value="${G.temp}"></label>${store.mode === 'supabase' ? `<label class="f">Occasion (facultatif)<input id="g-text" value="${esc(G.text)}" placeholder="Entretien, concert, brunch…" maxlength="200"></label>` : ''}
     ${G.ids ? `<div class="grid">${alive(G.ids).map(i => `<div class="it"><span class="tile">${pic(i)}</span><span class="n">${esc(D.items[i].name)}</span></div>`).join('')}</div>${G.why ? `<p>${esc(G.why)}</p>` : ''}` : ''}
-    <div class="row">${G.ids ? `<button class="b go" data-a="gkeep">${plan ? 'Mettre ce jour-là' : 'Garder cette tenue'}</button>` : ''}<button class="b ${G.ids ? '' : 'go'}" data-a="glocal">${G.ids ? 'Une autre' : 'Proposer'}</button>${store.mode === 'supabase' ? `<button class="b" data-a="gclaude" ${G.wait ? 'disabled' : ''}>${ic('star')}${G.wait ? 'Claude réfléchit…' : 'Demander à Claude'}</button>` : ''}</div>`);
+    <div class="row">${G.ids ? `<button class="b go" data-a="gkeep">${plan ? (slot ? 'Mettre ce soir-là' : 'Mettre ce jour-là') : 'Garder cette tenue'}</button>` : ''}<button class="b ${G.ids ? '' : 'go'}" data-a="glocal">${G.ids ? 'Une autre' : 'Proposer'}</button>${store.mode === 'supabase' ? `<button class="b" data-a="gclaude" ${G.wait ? 'disabled' : ''}>${ic('star')}${G.wait ? 'Claude réfléchit…' : 'Demander à Claude'}</button>` : ''}</div>`);
 }
 
 // ---------- Voyage ----------
@@ -216,26 +221,29 @@ const A = {
   keep: () => {
     const items = L.sortLook(K.ids, D.items);
     if (K.kind === 'outfit') put('outfits', K.id ?? uid(), { name: K.name.trim() || 'Tenue du ' + short(today()), items, at: K.at ?? Date.now() });
-    if (K.kind === 'plan') put('plans', C.sel, { ...D.plans[C.sel], items });
-    if (K.kind === 'trip') { const t = structuredClone(D.trips[tripId]); t.days[K.n].items = items; put('trips', tripId, t); }
+    if (K.kind === 'plan') setPlan(C.sel, K.slot, { ...(K.slot ? D.plans[C.sel]?.soir : D.plans[C.sel]), items });
+    if (K.kind === 'trip') { const t = structuredClone(D.trips[tripId]); if (K.slot) t.soirs = { ...t.soirs, [t.days[K.n].date]: items }; else t.days[K.n].items = items; put('trips', tripId, t); }
     sheet.close(); toast('Enregistré');
   },
   day: d => { C.sel = d; render(); }, month: n => { const d = day(C.month + '-01'); d.setMonth(d.getMonth() + +n); C.month = iso(d).slice(0, 7); C.sel = C.month === today().slice(0, 7) ? today() : C.month + '-01'; render(); },
-  planEdit: () => composer({ kind: 'plan', title: long(C.sel), ids: D.plans[C.sel]?.items ?? [] }),
-  planDel: () => { const d = C.sel, x = D.plans[d]; del('plans', d); render(); toast('Tenue retirée', () => { put('plans', d, x); render(); }); },
-  planSave: () => composer({ kind: 'outfit', title: 'Garder cette tenue', ids: D.plans[C.sel].items }),
-  planPick: () => show('Mes tenues', () => newest('outfits').length ? `<div class="grid">${newest('outfits').map(([id, o]) => `<div class="it"><button class="tile" data-a="planSet" data-x="${id}" aria-label="${esc(o.name)}">${look(o.items)}</button><span class="n">${esc(o.name)}</span></div>`).join('')}</div>` : '<p class="mute">Aucune tenue enregistrée pour le moment.</p>'),
-  planSet: id => { put('plans', C.sel, { items: alive(D.outfits[id].items), note: D.outfits[id].name }); sheet.close(); },
-  ideas: x => Object.keys(D.items).length ? ideas(x === 'plan') : toast("Ajoute d'abord des vêtements."),
+  planEdit: s => composer({ kind: 'plan', slot: s, title: longSlot(C.sel, s), ids: L.slotOf(D.plans[C.sel], s).items }),
+  planDel: s => { const d = C.sel, x = D.plans[d]; setPlan(d, s, null); render(); toast(s ? 'Tenue du soir retirée' : 'Tenue retirée', () => backPlan(d, x)); },
+  planSave: s => composer({ kind: 'outfit', title: 'Garder cette tenue', ids: L.slotOf(D.plans[C.sel], s).items }),
+  planIdeas: s => Object.keys(D.items).length ? ideas(true, s) : toast("Ajoute d'abord des vêtements."),
+  planPick: s => show(s ? 'Mes tenues, pour le soir' : 'Mes tenues', () => newest('outfits').length ? `<div class="grid">${newest('outfits').map(([id, o]) => `<div class="it"><button class="tile" data-a="${s ? 'planSetSoir' : 'planSet'}" data-x="${id}" aria-label="${esc(o.name)}">${look(o.items)}</button><span class="n">${esc(o.name)}</span></div>`).join('')}</div>` : '<p class="mute">Aucune tenue enregistrée pour le moment.</p>'),
+  planSet: (id, s = '') => { setPlan(C.sel, s, { items: alive(D.outfits[id].items), note: D.outfits[id].name }); sheet.close(); }, planSetSoir: id => A.planSet(id, 'soir'),
+  ideas: () => Object.keys(D.items).length ? ideas(false) : toast("Ajoute d'abord des vêtements."),
   gstyle: s => { G.style = s; again(); }, glocal: () => { G.ids = L.makeLook(D.items, { temp: G.temp, styles: [G.style] }); G.why = ''; again(); },
-  gclaude: async () => { const g = G; g.wait = true; again(); try { const c = L.catalog(D.items), r = await store.ask('outfit', `Style voulu : ${STYLES[g.style]}\nTempérature : ${g.temp} °C\nOccasion : ${g.text || 'non précisée'}\n\nGarde-robe :\n${c.text}`); g.ids = L.sortLook(c.back(r.items), D.items); g.why = String(r.why ?? ''); } catch (e) { toast(claudeMsg(e)); } g.wait = false; if (G === g && sheet.open) again(); },
-  gkeep: () => { if (G.plan) { put('plans', C.sel, { items: G.ids }); sheet.close(); } else composer({ kind: 'outfit', title: 'Garder cette tenue', ids: G.ids, name: G.text }); },
+  gclaude: async () => { const g = G; g.wait = true; again(); try { const c = L.catalog(D.items), r = await store.ask('outfit', `Style voulu : ${STYLES[g.style]}\nTempérature : ${g.temp} °C${g.slot ? '\nMoment : soir' : ''}\nOccasion : ${g.text || 'non précisée'}\n\nGarde-robe :\n${c.text}`); g.ids = L.sortLook(c.back(r.items), D.items); g.why = String(r.why ?? ''); } catch (e) { toast(claudeMsg(e)); } g.wait = false; if (G === g && sheet.open) again(); },
+  gkeep: () => { if (G.plan) { setPlan(C.sel, G.slot, { items: G.ids }); sheet.close(); } else composer({ kind: 'outfit', title: 'Garder cette tenue', ids: G.ids, name: G.text }); },
   trip: id => { tripId = id; go('voyages'); }, tripBack: () => { tripId = null; render(); }, tripNew: () => tripForm(), tripEdit: () => tripForm(tripId),
   tripDel: id => { const x = D.trips[id]; del('trips', id); tripId = null; sheet.close(); toast('Voyage supprimé', () => { put('trips', id, x); render(); }); },
   act: a => { const l = T.t.acts; T.t.acts = l.includes(a) ? l.filter(x => x !== a) : [...l, a]; again(); }, bag: b => { T.t.bag = b; again(); },
   meteo: async () => { const x = T; if (!x.t.dest.trim() || x.t.end < x.t.start) return toast('Indique la destination et des dates valides.'); $('#t-met').textContent = 'Recherche…'; try { const w = await L.weather(x.t.dest.trim(), x.t.start, x.t.end); Object.assign(x.t, { tmin: w.tmin, tmax: w.tmax, rain: w.rain }); x.met = `${w.place}, ${w.live ? 'prévision Open-Meteo' : "mêmes dates l'an dernier, Open-Meteo"}`; } catch (e) { x.met = e.message === 'lieu' ? 'Lieu introuvable. Essaie la ville la plus proche.' : 'Météo indisponible. Remplis les températures à la main.'; } if (T === x && sheet.open) again(); },
   pack: () => pack(tripId), tripDay: n => composer({ kind: 'trip', n: +n, title: long(D.trips[tripId].days[n].date), ids: D.trips[tripId].days[n].items }),
-  tripPlan: () => { const t = D.trips[tripId], old = {}; for (const d of t.days) { old[d.date] = D.plans[d.date]; put('plans', d.date, { items: alive(d.items), note: `${t.dest}, ${d.label}` }); } toast('Tenues ajoutées au calendrier', () => { for (const d in old) old[d] ? put('plans', d, old[d]) : del('plans', d); render(); }); },
+  tripSoir: n => { const t = D.trips[tripId], d = t.days[n].date; composer({ kind: 'trip', slot: 'soir', n: +n, title: longSlot(d, 'soir'), ids: t.soirs?.[d] ?? [] }); },
+  tripSoirDel: d => { const id = tripId, set = v => { const t = structuredClone(D.trips[id]); t.soirs = { ...t.soirs, [d]: v }; if (!v) delete t.soirs[d]; put('trips', id, t); render(); }, old = D.trips[id].soirs[d]; set(null); toast('Tenue du soir retirée', () => D.trips[id] && set(old)); },
+  tripPlan: () => { const t = D.trips[tripId], old = {}; for (const d of t.days) { old[d.date] = D.plans[d.date]; setPlan(d.date, '', { items: alive(d.items), note: `${t.dest}, ${d.label}` }); const s = alive(t.soirs?.[d.date]); if (s.length) setPlan(d.date, 'soir', { items: s, note: t.dest }); } toast('Tenues ajoutées au calendrier', () => { for (const d in old) old[d] ? put('plans', d, old[d]) : del('plans', d); render(); }); },
   extraDel: n => { const t = structuredClone(D.trips[tripId]); t.extras = t.extras.filter(e => e.name !== n); put('trips', tripId, t); render(); },
   qdel: id => { queue = queue.filter(q => q.id !== id); queue.length ? again() : sheet.close(); }, qsave: saveQueue, retouch: id => retouch(queue.find(q => q.id === id)),
   rtab: t => { R.tab = t; again(); mountR(); }, rmode: m => { R.mode = m; again(); mountR(); }, rundo: () => R.b.undo(),

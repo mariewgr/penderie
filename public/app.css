@@ -36,6 +36,7 @@ nav .p button{display:grid;justify-items:center;gap:1px;font-size:13px;font-weig
 nav .add{width:66px;border-radius:24px;background:var(--go);color:var(--on);display:grid;place-items:center;box-shadow:0 8px 28px #3b071740}nav .add svg{width:30px;height:30px}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.cal b{font-size:13px;font-weight:500;text-align:center;color:var(--mute)}
 .d{aspect-ratio:.74;border-radius:12px;padding:3px;display:flex;flex-direction:column;align-items:center;gap:2px;border:1px solid transparent}.d span.num{font-size:14px;font-weight:600;min-width:25px;line-height:25px;border-radius:13px;text-align:center}
+.d{position:relative}.d>svg.i{position:absolute;z-index:1;right:1px;bottom:1px;width:17px;height:17px;padding:2px;border-radius:50%;background:var(--card);fill:var(--go);color:var(--go)}
 .d.away{background:var(--pink)}.d.now .num{background:var(--go);color:var(--on)}.d[aria-pressed=true]{border:2px solid var(--go);padding:2px}.d .look{border-radius:9px;padding:2px;gap:0;aspect-ratio:auto;flex:1;min-height:0;grid-auto-rows:minmax(0,1fr)}
 @media(min-width:700px){.d{aspect-ratio:1}.cols{display:grid;grid-template-columns:3fr 2fr;gap:32px;align-items:start}}.cols>*+*{margin-top:20px}@media(min-width:700px){.cols>*+*{margin:0}}
 .trip{display:block;width:100%;text-align:left;background:var(--pink);border-radius:22px;padding:18px}.trip .strip{margin-top:12px;pointer-events:none}.trip .tile{width:64px;border-radius:14px}
