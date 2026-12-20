@@ -54,3 +54,7 @@ dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(640px,
 @media(prefers-reduced-motion:reduce){*{animation-duration:3s!important;transition:none!important}}
 /* Netlify (offre gratuite) affiche son badge en bas à droite : la barre se place au-dessus. */
 @media(max-width:900px){body:has(#nl-badge-frame,#nl-hud-frame){--badge:64px}}
+/* Tirer pour actualiser : la pastille descend de sous l'en-tête. */
+html{overscroll-behavior-y:contain}
+#ptr{position:fixed;z-index:4;left:50%;top:calc(env(safe-area-inset-top) + 18px);width:44px;height:44px;margin-left:-22px;translate:0 var(--y,0);border-radius:50%;background:var(--card);box-shadow:0 4px 16px #3b071733;opacity:calc(.3 + .7*var(--p,1))}#ptr[hidden]{display:none}
+#ptr .spin{width:24px;height:24px}#ptr:not(.on) .spin{animation:none;rotate:calc(var(--p,0)*300deg)}

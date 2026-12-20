@@ -292,6 +292,24 @@ addEventListener('hashchange', () => { const v = location.hash.slice(1); if (VIE
 addEventListener('beforeunload', e => { if (queue.length) e.preventDefault(); });
 let hiddenAt = 0; document.addEventListener('visibilitychange', async () => { if (document.hidden) return void (hiddenAt = Date.now()); if (store?.mode === 'supabase' && store.user && Date.now() - hiddenAt > 60000 && !sheet.open && !busy) try { await Promise.all(Object.values(chains)); await enter(); } catch (e) { console.error(e); } });
 
+// ---------- Tirer vers le bas pour actualiser ----------
+const ptr = $('#ptr'), PULL = 70; let pull = null, refreshing = false;
+async function refresh() {
+  if (refreshing) return; refreshing = true; ptr.hidden = false; ptr.classList.add('on'); ptr.style.setProperty('--y', '56px');
+  try { await Promise.all(Object.values(chains)); await enter(); toast('À jour'); } catch (e) { console.error(e); toast('Actualisation impossible. Vérifie ta connexion.'); }
+  refreshing = false; ptr.hidden = true; ptr.classList.remove('on');
+}
+const canPull = () => store && !(store.mode === 'supabase' && !store.user) && !sheet.open && !busy && !refreshing && scrollY <= 0;
+document.addEventListener('touchstart', e => { pull = e.touches.length === 1 && canPull() && e.target.type !== 'range' ? { x: e.touches[0].clientX, y: e.touches[0].clientY, d: 0, on: false } : null; }, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!pull) return; const dx = e.touches[0].clientX - pull.x, dy = e.touches[0].clientY - pull.y;
+  if (!pull.on) { if (!dx && !dy) return; if (e.touches.length > 1 || dy <= Math.abs(dx) || scrollY > 0) return void (pull = null); pull.on = true; }
+  if (e.cancelable) e.preventDefault();
+  pull.d = Math.min(110, Math.max(0, dy) * .5); ptr.hidden = !pull.d; ptr.style.setProperty('--y', pull.d + 'px'); ptr.style.setProperty('--p', Math.min(1, pull.d / PULL));
+}, { passive: false });
+const endPull = go => { const p = pull; pull = null; if (!p?.on) return; if (go && p.d >= PULL) refresh(); else ptr.hidden = true; };
+document.addEventListener('touchend', () => endPull(true)); document.addEventListener('touchcancel', () => endPull(false));
+
 // ---------- Démarrage ----------
 try {
   if (VIEWS[location.hash.slice(1)]) view = location.hash.slice(1);
