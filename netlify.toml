@@ -1,0 +1,4 @@
+# Netlify publie le dossier public/ tel quel : rien à compiler.
+[build]
+  publish = "public"
+  command = ""
