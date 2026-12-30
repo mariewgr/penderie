@@ -5,12 +5,12 @@ const { CATS, COLORS, WARM, STYLES, ACTS, iso, day, addDays } = L;
 const $ = s => document.querySelector(s), esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8), today = () => iso(new Date()), cap = s => s[0].toUpperCase() + s.slice(1);
 const fmt = (s, o) => new Intl.DateTimeFormat('fr-FR', o).format(day(s)), long = s => cap(fmt(s, { weekday: 'long', day: 'numeric', month: 'long' })), short = s => fmt(s, { day: 'numeric', month: 'short' });
-const I = { garde: 'M5 3h14v16H5zM12 3v16M10 10v2M14 10v2M7 19v2M17 19v2', tenues: 'M10.5 6.5a1.7 1.7 0 1 1 2.3 1.6c-.6.2-.8.6-.8 1.2v1l8 5.4c.9.6.5 2.3-.8 2.3H4.8c-1.3 0-1.7-1.700-.8-2.300l8-5.400', calendrier: 'M4 6h16v14H4zM4 10.500h16M8 3.500v4M16 3.500v4', voyages: 'M4 8h16v12H4zM9 8V4h6v4M8.500 8v12M15.500 8v12', lune: 'M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z', plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6L6 18', ok: 'M5 12.500l4.500 4.500L19 7.500', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20.500c1-4 4-5.500 7.500-5.500s6.500 1.500 7.500 5.500', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', star: 'M12 3l2 6.500 6.500 2.500-6.500 2.500L12 21l-2-6.500L3.500 12 10 9.500z' };
+const I = { linge: 'M12 3.500c3 4 6 7 6 10.500a6 6 0 0 1-12 0c0-3.500 3-6.500 6-10.500z', garde: 'M5 3h14v16H5zM12 3v16M10 10v2M14 10v2M7 19v2M17 19v2', tenues: 'M10.5 6.5a1.7 1.7 0 1 1 2.3 1.6c-.6.2-.8.6-.8 1.2v1l8 5.4c.9.6.5 2.3-.8 2.3H4.8c-1.3 0-1.7-1.700-.8-2.300l8-5.400', calendrier: 'M4 6h16v14H4zM4 10.500h16M8 3.500v4M16 3.500v4', voyages: 'M4 8h16v12H4zM9 8V4h6v4M8.500 8v12M15.500 8v12', lune: 'M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z', plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6L6 18', ok: 'M5 12.500l4.500 4.500L19 7.500', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20.500c1-4 4-5.500 7.500-5.500s6.500 1.500 7.500 5.500', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', star: 'M12 3l2 6.500 6.500 2.500-6.500 2.500L12 21l-2-6.500L3.500 12 10 9.500z' };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
 const VIEWS = { garde: 'Garde-robe', tenues: 'Tenues', calendrier: 'Calendrier', voyages: 'Voyages' };
 
 let store, D = Object.fromEntries(COLS.map(c => [c, {}])), queue = [], view = 'garde', sheetFn = null;
-const F = { cat: '', q: '', warm: 0 }, C = { month: today().slice(0, 7), sel: today() }; let tripId = null, busy = null;
+const F = { cat: '', q: '', warm: 0, sort: '' }, C = { month: today().slice(0, 7), sel: today() }; let tripId = null, busy = null;
 
 // ---------- Données ----------
 const chains = {};
@@ -36,23 +36,28 @@ const claudeMsg = e => ({ offline: 'Claude a besoin d\'une connexion.', rate: 'C
 const src = id => esc(store.url(D.items[id]?.photo)), alive = ids => (ids ?? []).filter(i => D.items[i]);
 const pic = id => `<img src="${src(id)}" alt="${esc(D.items[id].name)}" loading="lazy" decoding="async">`;
 const look = ids => { const a = L.sortLook(alive(ids), D.items).slice(0, 9); return a.length ? `<span class="look n${a.length > 4 ? 5 : a.length}">${a.map(i => `<span>${pic(i)}</span>`).join('')}</span>` : '<span class="look"></span>'; };
-const tile = (id, a, on) => `<button class="tile" data-a="${a}" data-x="${esc(id)}" ${on == null ? '' : `aria-pressed="${on}"`} aria-label="${esc(D.items[id].name)}">${pic(id)}${on ? `<span class="ok">${ic('ok')}</span>` : ''}</button>`;
+const tile = (id, a, on) => `<button class="tile" data-a="${a}" data-x="${esc(id)}" ${on == null ? '' : `aria-pressed="${on}"`} aria-label="${esc(D.items[id].name)}${D.items[id].dirty ? ', au linge' : ''}">${pic(id)}${D.items[id].dirty ? `<span class="lg">${ic('linge')}</span>` : ''}${on ? `<span class="ok">${ic('ok')}</span>` : ''}</button>`;
 const chips = (o, cur, a, wrap) => `<div class="chips ${wrap ? 'wrap' : ''}">${Object.entries(o).map(([k, v]) => `<button class="chip" data-a="${a}" data-x="${esc(k)}" aria-pressed="${Array.isArray(cur) ? cur.includes(k) : String(cur) === k}">${v}</button>`).join('')}</div>`;
 const opts = (o, cur) => Object.entries(o).map(([k, v]) => `<option value="${esc(k)}" ${String(cur) === k ? 'selected' : ''}>${esc(v)}</option>`).join('');
-const mini = ids => { const a = L.sortLook(ids, D.items), s = a.find(i => D.items[i].cat === 'chaussure'); return a.length > 4 && s ? [...a.filter(i => i !== s && D.items[i].cat !== 'accessoire').slice(-3), s] : a.slice(0, 4); };
+const mini = ids => { const a = L.sortLook(ids, D.items), s = a.find(i => D.items[i].cat === 'chaussure'); return a.length > 4 && s ? [...a.filter(i => i !== s && !['accessoire', 'sac'].includes(D.items[i].cat)).slice(-3), s] : a.slice(0, 4); };
 const strip = ids => `<div class="strip all">${alive(ids).map(i => tile(i, 'item')).join('')}</div>`;
-const worn = id => Object.entries(D.plans).filter(([d, p]) => d <= today() && (p.items?.includes(id) || p.soir?.items.includes(id))).length;
+// Linge : une pièce « dirty » sort des propositions de tenues. Rend une fonction qui annule.
+const clean = () => Object.fromEntries(Object.entries(D.items).filter(([, x]) => !x.dirty));
+const setDirty = (ids, dirty) => { const set = v => { for (const i of ids) if (D.items[i]) put('items', i, { ...D.items[i], dirty: v }); render(); }; set(dirty); return () => set(!dirty); };
+const toWash = ids => alive(ids).filter(i => L.washable(D.items[i]) && !D.items[i].dirty), pieces = n => `${n} pièce${n > 1 ? 's' : ''}`;
+const inCat = x => !F.cat || (F.cat === 'linge' ? x.dirty : x.cat === F.cat);
 const newest = c => Object.entries(D[c]).sort((a, b) => (b[1].at ?? 0) - (a[1].at ?? 0));
 
 // ---------- Vues ----------
 const V = {
   garde() {
     const all = newest('items'); if (!all.length && !queue.length) return emptyWardrobe();
-    if (!all.some(([, x]) => x.cat === F.cat)) F.cat = '';
+    if (!all.some(([, x]) => inCat(x))) F.cat = '';
     const cats = { '': `Tout (${all.length})` }; for (const k in CATS) { const n = all.filter(([, x]) => x.cat === k).length; if (n) cats[k] = `${CATS[k]} (${n})`; }
+    const wash = all.filter(([, x]) => x.dirty).length; if (wash) cats.linge = `Au linge (${wash})`;
     return `${queue.length ? `<button class="b" data-a="queue">${queue.length} photo${queue.length > 1 ? 's' : ''} à enregistrer</button>` : ''}
-      <div class="two"><input id="q" type="search" placeholder="Chercher" aria-label="Chercher un vêtement" value="${esc(F.q)}"><select id="warm" aria-label="Saison">${opts({ 0: 'Toutes saisons', 1: 'Été', 2: 'Mi-saison', 3: 'Hiver' }, F.warm)}</select></div>
-      ${chips(cats, F.cat, 'cat')}<div class="grid" id="grid">${gridItems()}</div>`;
+      <input id="q" type="search" placeholder="Chercher" aria-label="Chercher un vêtement" value="${esc(F.q)}"><div class="two"><select id="sort" aria-label="Trier">${opts({ '': 'Plus récents', never: 'Jamais portés', most: 'Les plus portés' }, F.sort)}</select><select id="warm" aria-label="Saison">${opts({ 0: 'Toutes saisons', 1: 'Été', 2: 'Mi-saison', 3: 'Hiver' }, F.warm)}</select></div>
+      ${chips(cats, F.cat, 'cat')}${F.cat === 'linge' ? '<button class="b" data-a="propre">Tout est propre</button>' : ''}<div class="grid" id="grid">${gridItems()}</div>`;
   },
   tenues() {
     const all = newest('outfits');
@@ -62,7 +67,7 @@ const V = {
   calendrier() {
     const [y, m] = C.month.split('-').map(Number), off = (new Date(y, m - 1, 1).getDay() + 6) % 7, n = new Date(y, m, 0).getDate(), trips = Object.entries(D.trips);
     const cell = d => { const j = alive(D.plans[d]?.items), s = alive(D.plans[d]?.soir?.items), a = j.length ? j : s, t = trips.some(([, t]) => t.start <= d && d <= t.end); return `<button class="d ${t ? 'away' : ''} ${d === today() ? 'now' : ''}" data-a="day" data-x="${d}" aria-pressed="${d === C.sel}" aria-label="${long(d)}${j.length ? ', tenue prévue' : ''}${s.length ? ', tenue du soir prévue' : ''}${t ? ', en voyage' : ''}"><span class="num">${+d.slice(8)}</span>${s.length ? ic('lune') : ''}${a.length ? look(mini(a)) : ''}</button>`; };
-    const slot = s => { const p = L.slotOf(D.plans[C.sel], s), ids = alive(p.items); return `<div class="stack ${s ? 'sec' : ''}"><h3 class="row">${s ? ic('lune') + 'Soir' : 'Journée'}</h3>${ids.length ? `${p.note ? `<p class="mute">${esc(p.note)}</p>` : ''}<div class="grid">${ids.map(i => tile(i, 'item')).join('')}</div><div class="row"><button class="b go" data-a="planEdit" data-x="${s}">Modifier</button><button class="b" data-a="planSave" data-x="${s}">Garder cette tenue</button><button class="b bad" data-a="planDel" data-x="${s}">Retirer</button></div>`
+    const slot = s => { const p = L.slotOf(D.plans[C.sel], s), ids = alive(p.items); return `<div class="stack ${s ? 'sec' : ''}"><h3 class="row">${s ? ic('lune') + 'Soir' : 'Journée'}</h3>${ids.length ? `${p.note ? `<p class="mute">${esc(p.note)}</p>` : ''}<div class="grid">${ids.map(i => tile(i, 'item')).join('')}</div><div class="row"><button class="b go" data-a="planEdit" data-x="${s}">Modifier</button><button class="b" data-a="planSave" data-x="${s}">Garder cette tenue</button>${C.sel <= today() && toWash(ids).length ? `<button class="b" data-a="planLinge" data-x="${s}">${ic('linge')}Mettre au linge</button>` : ''}<button class="b bad" data-a="planDel" data-x="${s}">Retirer</button></div>`
       : `<p class="mute">${s ? 'Pas de tenue du soir.' : 'Rien de prévu en journée.'}</p><div class="row"><button class="b ${s ? '' : 'go'}" data-a="planEdit" data-x="${s}">Composer</button><button class="b" data-a="planPick" data-x="${s}">Mes tenues</button><button class="b" data-a="planIdeas" data-x="${s}">${ic('star')}Proposer</button></div>`}</div>`; };
     const trip = trips.find(([, t]) => t.start <= C.sel && C.sel <= t.end);
     return `<div class="cols"><section><div class="row sp"><button class="ic" data-a="month" data-x="-1" aria-label="Mois précédent">${ic('left')}</button><h2>${cap(new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 1)))}</h2><button class="ic" data-a="month" data-x="1" aria-label="Mois suivant">${ic('right')}</button></div>
@@ -78,8 +83,12 @@ const V = {
   },
 };
 function emptyWardrobe() { return `<div class="empty"><h2>Ta penderie est vide</h2><p>Photographie un vêtement à plat ou sur un cintre, bien éclairé. Le fond est retiré automatiquement.</p><div class="row"><button class="b go" data-a="add">${ic('plus')}Ajouter des vêtements</button>${seed ? `<button class="b" data-a="seed">Importer mes ${seed.length} vêtements</button>` : ''}</div></div>`; }
-function filtered() { const q = F.q.toLowerCase().normalize('NFD').replace(/\p{M}/gu, ''); return newest('items').filter(([, x]) => (!F.cat || x.cat === F.cat) && (!F.warm || x.warm === F.warm || !x.warm) && (!q || `${x.name} ${x.color} ${CATS[x.cat]} ${x.style}`.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').includes(q))); }
-const gridItems = () => filtered().map(([id, x]) => `<div class="it">${tile(id, 'item')}<span class="n">${esc(x.name)}</span></div>`).join('') || '<p class="mute">Aucun vêtement ne correspond.</p>';
+function filtered() { const q = F.q.toLowerCase().normalize('NFD').replace(/\p{M}/gu, ''); return newest('items').filter(([, x]) => inCat(x) && (!F.warm || x.warm === F.warm || !x.warm) && (!q || `${x.name} ${x.color} ${CATS[x.cat]} ${x.style}`.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').includes(q))); }
+function gridItems() {
+  let l = filtered(); const n = F.sort ? L.wearCounts(D.plans, today()) : {}, by = id => n[id] ?? 0;
+  if (F.sort === 'never') l = l.filter(([id]) => !by(id)); if (F.sort === 'most') l.sort((a, b) => by(b[0]) - by(a[0]));
+  return l.map(([id, x]) => `<div class="it">${tile(id, 'item')}<span class="n">${esc(x.name)}${F.sort === 'most' ? `<span class="mute s"> ${by(id)} fois</span>` : ''}</span></div>`).join('') || '<p class="mute">Aucun vêtement ne correspond.</p>';
+}
 
 const progress = t => { const keys = [...[...L.packed(t).keys()].filter(i => D.items[i]), ...(t.extras ?? []).map(e => 'x:' + e.name)]; return { total: keys.length, done: keys.filter(k => t.packed?.[k]).length }; };
 function tripView(id, t) {
@@ -90,7 +99,7 @@ function tripView(id, t) {
     ${busy === id ? `<p class="b">Je prépare ta valise… ${store.mode === 'supabase' ? 'Cela peut prendre une minute.' : ''}</p>` : !t.days?.length ? `<button class="b go" data-a="pack">${ic('star')}Préparer ma valise</button>` : `
     ${t.note ? `<p>${esc(t.note)}</p>` : ''}
     <div class="cols"><section class="stack"><h2>Dans la valise</h2><div class="bar" role="img" aria-label="${p.done} sur ${p.total}"><i style="width:${p.total ? p.done / p.total * 100 : 0}%"></i></div><p class="mute">${p.done} sur ${p.total} dans la valise</p>
-      ${Object.keys(CATS).map(c => { const l = use.filter(([i]) => D.items[i].cat === c); return l.length ? `<div><h3>${CATS[c]}</h3>${l.map(([i, n]) => chk(i, D.items[i].name, n > 1 ? `porté ${n} fois` : '', `<span class="tile">${pic(i)}</span>`)).join('')}</div>` : ''; }).join('')}
+      ${Object.keys(CATS).map(c => { const l = use.filter(([i]) => D.items[i].cat === c); return l.length ? `<div><h3>${CATS[c]}</h3>${l.map(([i, n]) => chk(i, D.items[i].name, [n > 1 && `porté ${n} fois`, D.items[i].dirty && 'au linge'].filter(Boolean).join(', '), `<span class="tile">${pic(i)}</span>`)).join('')}</div>` : ''; }).join('')}
       <div><h3>À ne pas oublier</h3>${(t.extras ?? []).map(e => chk('x:' + e.name, e.name, e.qty > 1 ? `× ${e.qty}` : '')).join('')}</div>
       <form class="row" data-f="extra"><input id="extra" aria-label="Ajouter à la liste" placeholder="Ajouter à la liste" style="flex:1" required maxlength="80"><button class="b">Ajouter</button></form>
       ${t.missing?.length ? `<div class="sec"><h3>Il te manque peut-être</h3><p>${t.missing.map(esc).join(', ')}</p></div>` : ''}</section>
@@ -115,7 +124,7 @@ sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); })
 // ---------- Fiche vêtement ----------
 const fields = (x, p) => `<label class="f">Nom<input id="${p}name" data-k="name" value="${esc(x.name)}" maxlength="80"></label><div class="two"><label class="f">Catégorie<select id="${p}cat" data-k="cat">${opts(CATS, x.cat)}</select></label><label class="f">Couleur<select id="${p}color" data-k="color">${opts(Object.fromEntries(Object.keys(COLORS).map(k => [k, cap(k)])), x.color)}</select></label><label class="f">Saison<select id="${p}warm" data-k="warm">${opts(WARM, x.warm)}</select></label><label class="f">Style<select id="${p}style" data-k="style">${opts(STYLES, x.style)}</select></label></div>`;
 function itemSheet(id) {
-  show('Vêtement', () => { const x = D.items[id], n = worn(id), outs = newest('outfits').filter(([, o]) => o.items.includes(id)); return `<span class="tile" style="max-width:340px;margin:auto">${pic(id)}</span><p class="mute">${n ? `Porté ${n} fois d'après ton calendrier` : "Pas encore porté d'après ton calendrier"}</p><div class="stack" data-item="${id}">${fields(x, 'i-')}</div>${outs.length ? `<h3>Dans ces tenues</h3><div class="strip">${outs.map(([o, v]) => `<button class="tile" data-a="outfit" data-x="${o}" aria-label="${esc(v.name)}">${look(v.items)}</button>`).join('')}</div>` : ''}<div class="row"><button class="b go" data-a="with" data-x="${id}">Composer une tenue avec</button><button class="b bad" data-a="itemDel" data-x="${id}">Supprimer</button></div>`; });
+  show('Vêtement', () => { const x = D.items[id], n = L.wearCounts(D.plans, today())[id], outs = newest('outfits').filter(([, o]) => o.items.includes(id)); return `<span class="tile" style="max-width:340px;margin:auto">${pic(id)}</span><p class="mute">${n ? `Porté ${n} fois d'après ton calendrier` : "Pas encore porté d'après ton calendrier"}</p><div class="stack" data-item="${id}">${fields(x, 'i-')}</div>${outs.length ? `<h3>Dans ces tenues</h3><div class="strip">${outs.map(([o, v]) => `<button class="tile" data-a="outfit" data-x="${o}" aria-label="${esc(v.name)}">${look(v.items)}</button>`).join('')}</div>` : ''}<div class="row"><button class="b go" data-a="with" data-x="${id}">Composer une tenue avec</button><button class="b" data-a="linge" data-x="${id}">${ic('linge')}${x.dirty ? 'C\'est propre' : 'Mettre au linge'}</button><button class="b bad" data-a="itemDel" data-x="${id}">Supprimer</button></div>`; });
 }
 
 // ---------- Composer ----------
@@ -128,11 +137,25 @@ function composer(o) {
 }
 // ---------- Idées ----------
 let G = null;
+const CITY = 'penderie-ville', meteos = {};
+// Règle la température et la pluie d'après la météo du jour, sauf si le curseur a été déplacé. Met à jour le panneau sur place pour ne pas gêner la saisie.
+async function ideaWeather(g) {
+  const place = g.place, say = m => { g.met = m; if (G === g && $('#g-met')) $('#g-met').textContent = m; }; g.rain = false; if (!place) return say('');
+  const k = [place, g.date, today()].join('|'); say('Recherche de la météo…');
+  try {
+    const w = await (meteos[k] ??= L.weather(place, g.date, g.date)); if (g.place !== place) return;
+    g.rain = w.rain; say(`${w.place} : ${w.tmin} à ${w.tmax} °C${w.rain ? ', pluie probable' : ''} (${w.live ? 'prévision' : "même date l'an dernier"})`);
+    if (g.touched) return; g.temp = Math.max(-5, Math.min(35, Math.round(g.slot ? (w.tmin + w.tmax) / 2 : (w.tmin + w.tmax * 2) / 3)));
+    const r = G === g && $('#g-temp'); if (r) { r.value = g.temp; r.parentNode.firstChild.textContent = `Température : ${g.temp} °C`; }
+  } catch (e) { delete meteos[k]; if (g.place === place) say(e.message === 'lieu' ? 'Ville introuvable. Essaie la ville la plus proche.' : 'Météo indisponible. Règle la température à la main.'); }
+}
 function ideas(plan, slot = '') {
-  G = { plan, slot, temp: 18, style: slot ? 'soirée' : 'casual', text: '', ids: null, why: '', wait: false };
-  show(plan ? longSlot(C.sel, slot) : 'Proposer une tenue', () => `${chips(STYLES, G.style, 'gstyle', 1)}<label class="f">Température : ${G.temp} °C<input id="g-temp" type="range" min="-5" max="35" value="${G.temp}"></label>${store.mode === 'supabase' ? `<label class="f">Occasion (facultatif)<input id="g-text" value="${esc(G.text)}" placeholder="Entretien, concert, brunch…" maxlength="200"></label>` : ''}
+  const date = plan ? C.sel : today(), trip = Object.values(D.trips).find(t => t.start <= date && date <= t.end);
+  G = { plan, slot, date, trip: !!trip, place: trip ? trip.dest : localStorage.getItem(CITY) ?? '', met: '', rain: false, touched: false, temp: 18, style: slot ? 'soirée' : 'casual', text: '', ids: null, why: '', wait: false };
+  show(plan ? longSlot(C.sel, slot) : 'Proposer une tenue', () => `${chips(STYLES, G.style, 'gstyle', 1)}<label class="f">Température : ${G.temp} °C<input id="g-temp" type="range" min="-5" max="35" value="${G.temp}"></label>${G.trip ? '' : `<label class="f">Ta ville, pour la météo<input id="g-city" value="${esc(G.place)}" placeholder="Grenoble" maxlength="80"></label>`}<p id="g-met" class="mute s" role="status">${esc(G.met)}</p>${store.mode === 'supabase' ? `<label class="f">Occasion (facultatif)<input id="g-text" value="${esc(G.text)}" placeholder="Entretien, concert, brunch…" maxlength="200"></label>` : ''}
     ${G.ids ? `<div class="grid">${alive(G.ids).map(i => `<div class="it"><span class="tile">${pic(i)}</span><span class="n">${esc(D.items[i].name)}</span></div>`).join('')}</div>${G.why ? `<p>${esc(G.why)}</p>` : ''}` : ''}
-    <div class="row">${G.ids ? `<button class="b go" data-a="gkeep">${plan ? (slot ? 'Mettre ce soir-là' : 'Mettre ce jour-là') : 'Garder cette tenue'}</button>` : ''}<button class="b ${G.ids ? '' : 'go'}" data-a="glocal">${G.ids ? 'Une autre' : 'Proposer'}</button>${store.mode === 'supabase' ? `<button class="b" data-a="gclaude" ${G.wait ? 'disabled' : ''}>${ic('star')}${G.wait ? 'Claude réfléchit…' : 'Demander à Claude'}</button>` : ''}</div>`);
+    <div class="row">${G.ids?.length ? `<button class="b go" data-a="gkeep">${plan ? (slot ? 'Mettre ce soir-là' : 'Mettre ce jour-là') : 'Garder cette tenue'}</button>` : ''}<button class="b ${G.ids ? '' : 'go'}" data-a="glocal">${G.ids ? 'Une autre' : 'Proposer'}</button>${store.mode === 'supabase' ? `<button class="b" data-a="gclaude" ${G.wait ? 'disabled' : ''}>${ic('star')}${G.wait ? 'Claude réfléchit…' : 'Demander à Claude'}</button>` : ''}</div>`);
+  ideaWeather(G);
 }
 
 // ---------- Voyage ----------
@@ -213,9 +236,28 @@ let authMode = 'in', authErr = '', seed = null, oldLocal = null;
 // Une fois envoyées, les données de l'appareil ne sont plus proposées : les renvoyer ferait revenir ce qui a été supprimé.
 const sentKey = () => 'penderie-envoye-' + store.user.id;
 const authView = () => `<form class="form stack" data-f="auth"><h2>${{ in: 'Connecte-toi', up: 'Crée ton compte', lost: 'Mot de passe oublié', set: 'Nouveau mot de passe' }[authMode]}</h2>${authMode === 'set' ? '' : '<label class="f">E-mail<input id="a-mail" type="email" autocomplete="username" required></label>'}${authMode === 'lost' ? '' : `<label class="f">Mot de passe<input id="a-pass" type="password" minlength="8" autocomplete="${authMode === 'in' ? 'current-password' : 'new-password'}" required></label>`}<p role="alert">${esc(authErr)}</p><button class="b go" style="width:100%">${{ in: 'Se connecter', up: 'Créer mon compte', lost: 'Recevoir un lien', set: 'Enregistrer' }[authMode]}</button>${authMode === 'in' ? '<div class="row sp"><button type="button" data-a="auth" data-x="up">Créer un compte</button><button type="button" data-a="auth" data-x="lost">Mot de passe oublié</button></div>' : '<button type="button" data-a="auth" data-x="in">Retour à la connexion</button>'}</form>`;
+// ---------- Sauvegarde ----------
+let saved = null;
+const dataUrl = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(b); });
+async function backup() {
+  const refs = [...new Set(Object.values(D.items).map(x => x.photo).filter(Boolean))], photos = {}, data = structuredClone(D); let n = 0, bad = 0;
+  for (const r of refs) { try { photos[r] = await dataUrl(await store.photo(r)); } catch (e) { console.error(e); bad++; } if (++n % 10 === 0 && $('#prog')) $('#prog').textContent = `Photos : ${n} sur ${refs.length}`; }
+  saved = new File([JSON.stringify({ app: 'penderie', version: 1, date: today(), data, photos })], `penderie-${today()}.json`, { type: 'application/json' });
+  if ($('#prog')) again(); toast(bad ? `${bad} photo(s) manquent dans la sauvegarde. Vérifie ta connexion, puis recommence.` : 'Sauvegarde prête');
+}
+// Ajoute les fiches absentes, avec leur photo. Rend vrai si tout est passé.
+function bring(data, photo, label) {
+  const list = COLS.flatMap(c => Object.entries(data[c] ?? {}).filter(([id]) => !D[c][id]).map(([id, x]) => [c, id, x]));
+  return bulk(list, label, async ([c, id, x]) => { if (c === 'items') { const b = await photo(x.photo); if (!b) throw new Error('photo'); x = { ...x, photo: await store.upload(b) }; } await store.put(c, id, x); });
+}
+async function restore(file) {
+  let b; try { b = JSON.parse(await file.text()); } catch {}
+  if (b?.app !== 'penderie' || b.version !== 1 || !b.data || !b.photos) return toast("Ce fichier n'est pas une sauvegarde de Penderie.");
+  await bring(b.data, async r => b.photos[r] && (await fetch(b.photos[r])).blob(), 'Restauration');
+}
 function account() {
-  if (store.mode === 'supabase' && !store.user) return;
-  show('Compte et données', () => `${store.mode === 'supabase' ? `<p>Connecté avec ${esc(store.user.email)}</p>` : '<p>Mode local : tes vêtements restent dans ce navigateur. Remplis config.js pour les retrouver sur tous tes appareils.</p>'}<p class="mute">${Object.keys(D.items).length} vêtements, ${Object.keys(D.outfits).length} tenues, ${Object.keys(D.plans).length} jours planifiés, ${Object.keys(D.trips).length} voyages</p><div class="row">${seed?.some(x => !D.items[x.id]) ? `<button class="b" data-a="seed">Importer mes ${seed.length} vêtements</button>` : ''}${oldLocal && !localStorage.getItem(sentKey()) ? '<button class="b" data-a="migrate">Envoyer les données de cet appareil</button>' : ''}${store.mode === 'supabase' ? '<button class="b" data-a="signout">Se déconnecter</button>' : ''}</div><p id="prog" class="mute" role="status"></p>`);
+  if (store.mode === 'supabase' && !store.user) return; saved = null;
+  show('Compte et données', () => `${store.mode === 'supabase' ? `<p>Connecté avec ${esc(store.user.email)}</p>` : '<p>Mode local : tes vêtements restent dans ce navigateur. Remplis config.js pour les retrouver sur tous tes appareils.</p>'}<p class="mute">${Object.keys(D.items).length} vêtements, ${Object.keys(D.outfits).length} tenues, ${Object.keys(D.plans).length} jours planifiés, ${Object.keys(D.trips).length} voyages</p><div class="row">${seed?.some(x => !D.items[x.id]) ? `<button class="b" data-a="seed">Importer mes ${seed.length} vêtements</button>` : ''}${oldLocal && !localStorage.getItem(sentKey()) ? '<button class="b" data-a="migrate">Envoyer les données de cet appareil</button>' : ''}${store.mode === 'supabase' ? '<button class="b" data-a="signout">Se déconnecter</button>' : ''}</div><h3>Sauvegarde</h3><p class="mute">Un fichier avec tes vêtements, photos, tenues, calendrier et voyages. Restaurer ajoute ce qui manque, sans rien remplacer.</p><div class="row">${saved ? `<button class="b go" data-a="backupSave">Enregistrer le fichier (${(saved.size / 1e6).toFixed(1).replace('.', ',')} Mo)</button>` : '<button class="b" data-a="backup">Préparer une sauvegarde</button>'}<button class="b" data-a="restore">Restaurer</button></div><p id="prog" class="mute" role="status"></p>`);
 }
 async function bulk(list, label, step) { let n = 0, bad = 0; const queue = [...list], say = m => { const p = $('#prog'); p ? p.textContent = m : toast(m); }; await Promise.all(Array.from({ length: 5 }, async () => { while (queue.length) { const x = queue.shift(); try { await step(x); } catch (e) { console.error(e); bad++; } if (++n % 10 === 0) say(`${label} : ${n} sur ${list.length}`); } })); try { await enter(false); } catch (e) { console.error(e); if (store.cached) D = await store.cached(); render(); } if (sheet.open) again(); toast(bad ? `${bad} élément(s) en échec. Relance pour les reprendre.` : 'Import terminé'); return !bad; }
 let loadN = 0;
@@ -241,6 +283,15 @@ const A = {
   add: () => queue.length ? queueSheet() : $('#file').click(), pickfile: () => $('#file').click(), queue: queueSheet,
   cat: x => { F.cat = x; const s = $('.chips').scrollLeft; render(); $('.chips').scrollLeft = s; },
   item: itemSheet,
+  linge: id => { setDirty([id], !D.items[id].dirty); again(); },
+  propre: () => { const l = Object.keys(D.items).filter(i => D.items[i].dirty); toast(`${pieces(l.length)} de nouveau propre${l.length > 1 ? 's' : ''}`, setDirty(l, false)); },
+  planLinge: s => { const l = toWash(L.slotOf(D.plans[C.sel], s).items); toast(`${pieces(l.length)} au linge`, setDirty(l, true)); },
+  backup, restore: () => $('#backup').click(),
+  // Sur téléphone, la feuille de partage permet « Enregistrer dans Fichiers ».
+  backupSave: () => {
+    if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [saved] })) return navigator.share({ files: [saved] }).catch(e => { if (e.name !== 'AbortError') { console.error(e); toast("Le fichier n'a pas pu être enregistré."); } });
+    const a = document.createElement('a'), u = URL.createObjectURL(saved); a.href = u; a.download = saved.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+  },
   itemDel: id => { const x = D.items[id]; del('items', id); sheet.close(); render(); toast('Vêtement supprimé', () => { put('items', id, x); render(); }, () => store.removePhoto(x.photo).catch(console.error)); },
   with: id => composer({ kind: 'outfit', title: 'Nouvelle tenue', ids: [id], cat: ['bas', 'short'].includes(D.items[id].cat) ? 'haut' : 'bas' }),
   compose: () => composer({ kind: 'outfit', title: 'Nouvelle tenue' }),
@@ -262,8 +313,11 @@ const A = {
   planPick: s => show(s ? 'Mes tenues, pour le soir' : 'Mes tenues', () => newest('outfits').length ? `<div class="grid">${newest('outfits').map(([id, o]) => `<div class="it"><button class="tile" data-a="${s ? 'planSetSoir' : 'planSet'}" data-x="${id}" aria-label="${esc(o.name)}">${look(o.items)}</button><span class="n">${esc(o.name)}</span></div>`).join('')}</div>` : '<p class="mute">Aucune tenue enregistrée pour le moment.</p>'),
   planSet: (id, s = '') => { setPlan(C.sel, s, { items: alive(D.outfits[id].items), note: D.outfits[id].name }); sheet.close(); }, planSetSoir: id => A.planSet(id, 'soir'),
   ideas: () => Object.keys(D.items).length ? ideas(false) : toast("Ajoute d'abord des vêtements."),
-  gstyle: s => { G.style = s; again(); }, glocal: () => { G.ids = L.makeLook(D.items, { temp: G.temp, styles: [G.style] }); G.why = ''; again(); },
-  gclaude: async () => { const g = G; g.wait = true; again(); try { const c = L.catalog(D.items), r = await store.ask('outfit', `Style voulu : ${STYLES[g.style]}\nTempérature : ${g.temp} °C${g.slot ? '\nMoment : soir' : ''}\nOccasion : ${g.text || 'non précisée'}\n\nGarde-robe :\n${c.text}`); g.ids = L.sortLook(c.back(r.items), D.items); g.why = String(r.why ?? ''); } catch (e) { toast(claudeMsg(e)); } g.wait = false; if (G === g && sheet.open) again(); },
+  gstyle: s => { G.style = s; again(); }, glocal: () => {
+    const items = clean(); G.ids = L.makeLook(items, { temp: G.temp, rain: G.rain, styles: [G.style], used: L.recentWear(D.plans, G.date, items) });
+    G.why = !L.complete(G.ids, items) && Object.keys(items).length < Object.keys(D.items).length ? 'Tenue incomplète : il manque des pièces propres.' : ''; again();
+  },
+  gclaude: async () => { const g = G; g.wait = true; again(); try { const items = clean(), c = L.catalog(items), seen = c.nums(Object.keys(L.recentWear(D.plans, g.date, items))), r = await store.ask('outfit', `Style voulu : ${STYLES[g.style]}\nTempérature : ${g.temp} °C${g.rain ? ', pluie probable' : ''}${seen.length ? `\nPortés cette semaine, à éviter si possible : ${seen.join(', ')}` : ''}${g.slot ? '\nMoment : soir' : ''}\nOccasion : ${g.text || 'non précisée'}\n\nGarde-robe :\n${c.text}`); g.ids = L.sortLook(c.back(r.items), D.items); g.why = String(r.why ?? ''); } catch (e) { toast(claudeMsg(e)); } g.wait = false; if (G === g && sheet.open) again(); },
   gkeep: () => { if (G.plan) { setPlan(C.sel, G.slot, { items: G.ids }); sheet.close(); } else composer({ kind: 'outfit', title: 'Garder cette tenue', ids: G.ids, name: G.text }); },
   trip: id => { tripId = id; go('voyages'); }, tripBack: () => { tripId = null; render(); }, tripNew: () => tripForm(), tripEdit: () => tripForm(tripId),
   tripDel: id => { const x = D.trips[id]; del('trips', id); tripId = null; sheet.close(); toast('Voyage supprimé', () => { put('trips', id, x); render(); }); },
@@ -280,14 +334,14 @@ const A = {
   rdone: async () => { const q = R.q; R = null; await preview(q); queueSheet(); },
   auth: m => { authMode = m; authErr = ''; render(); }, signout: async () => { try { await store.signOut(); } catch (e) { console.error(e); return toast(e?.code === 'pending' ? 'Des modifications attendent d\'être envoyées. Reconnecte-toi à Internet avant de te déconnecter.' : 'Déconnexion impossible. Vérifie ta connexion.'); } loadN++; store.user = null; D = Object.fromEntries(COLS.map(c => [c, {}])); sheet.close(); },
   seed: () => bulk(seed.filter(s => !D.items[s.id]), 'Import', async ({ id, file, ...x }) => { const r = await fetch('seed/' + file); if (!r.ok) throw new Error(file); await store.put('items', id, { ...x, photo: await store.upload(await r.blob()) }); }),
-  migrate: async () => { const o = oldLocal.data, list = COLS.flatMap(c => Object.entries(o[c]).filter(([id]) => !D[c][id]).map(([id, x]) => [c, id, x])); const all = await bulk(list, 'Envoi', async ([c, id, x]) => { if (c === 'items') { const b = await oldLocal.store.photo(x.photo); if (!b) throw new Error('photo'); x = { ...x, photo: await store.upload(b) }; } await store.put(c, id, x); }); if (all) { localStorage.setItem(sentKey(), '1'); if (sheet.open) again(); } },
+  migrate: async () => { if (await bring(oldLocal.data, oldLocal.store.photo, 'Envoi')) { localStorage.setItem(sentKey(), '1'); if (sheet.open) again(); } },
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; if (b.closest('label')) e.preventDefault(); A[b.dataset.a]?.(b.dataset.x); });
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'q') { F.q = t.value; $('#grid').innerHTML = gridItems(); }
   if (t.id === 'k-name') K.name = t.value; if (t.id === 'g-text') G.text = t.value;
-  if (t.id === 'g-temp') { G.temp = +t.value; t.parentNode.firstChild.textContent = `Température : ${G.temp} °C`; }
+  if (t.id === 'g-temp') { G.temp = +t.value; G.touched = true; t.parentNode.firstChild.textContent = `Température : ${G.temp} °C`; }
   if (t.id === 'r-size') R.size = +t.value;
   const rk = { 'r-rot': 'rot', 'r-light': 'light', 'r-warm': 'warm' }[t.id]; if (rk) { R.q.p[rk] = +t.value; cancelAnimationFrame(R.raf); R.raf = requestAnimationFrame(drawR); }
   if (t.dataset.t) T.t[t.dataset.t] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? +t.value : t.value;
@@ -296,6 +350,9 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target; if (t.id === 'file') { const f = [...t.files]; t.value = ''; addFiles(f); }
   if (t.id === 'warm') { F.warm = +t.value; $('#grid').innerHTML = gridItems(); }
+  if (t.id === 'sort') { F.sort = t.value; $('#grid').innerHTML = gridItems(); }
+  if (t.id === 'g-city') { G.place = t.value.trim(); G.touched = false; localStorage.setItem(CITY, G.place); ideaWeather(G); }
+  if (t.id === 'backup') { const f = t.files[0]; t.value = ''; if (f) restore(f); }
   const it = t.dataset.k && t.closest('[data-item]'); if (it) { const id = it.dataset.item, v = t.dataset.k === 'warm' ? +t.value : t.value.trim(); if (v !== '') put('items', id, { ...D.items[id], [t.dataset.k]: v }); }
   if (t.dataset.c === 'pack') { const x = D.trips[tripId]; put('trips', tripId, { ...x, packed: { ...x.packed, [t.dataset.x]: t.checked } }); const y = scrollY; render(); scrollTo(0, y); }
 });

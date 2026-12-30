@@ -36,7 +36,22 @@ export function makeLook(items, opt = {}, rnd = Math.random) {
   if (o.temp < 15 || o.rain || o.styles?.includes('chic') && o.temp < 21) pick(['veste']);
   pick(['chaussure']);
   if (o.temp < 6) pick(['accessoire'], x => x.warm === 3);
+  if (o.styles?.[0] !== 'sport') pick(['sac']);
   return sortLook(look.map(x => x.id), items);
+}
+export const complete = (ids, items) => { const c = ids.map(i => items[i].cat); return c.includes('chaussure') && (c.includes('robe') || c.includes('haut') && (c.includes('bas') || c.includes('short'))); };
+
+// Ce qui se lave après avoir été porté, et combien on évite de le remettre à quelques jours d'écart.
+const TIRED = { haut: 6, robe: 6, pull: 2.5, bas: 2.5, short: 2.5 };
+export const washable = x => x.cat in TIRED;
+const wornOn = p => new Set([...(p?.items ?? []), ...(p?.soir?.items ?? [])]);
+// Nombre de jours où chaque pièce a été portée, jusqu'à la date donnée comprise.
+export function wearCounts(plans, until) { const n = {}; for (const [d, p] of Object.entries(plans)) if (d <= until) for (const id of wornOn(p)) n[id] = (n[id] ?? 0) + 1; return n; }
+// Malus des pièces prévues dans la semaine avant ou après la date, plus fort quand c'est proche. À passer à makeLook dans used.
+export function recentWear(plans, date, items) {
+  const used = {};
+  range(addDays(date, -7), addDays(date, 7)).forEach((d, i) => { for (const id of wornOn(plans[d])) { const w = TIRED[items[id]?.cat]; if (w) used[id] = Math.min(used[id] ?? 0, -w * (1 - Math.abs(i - 7) / 8)); } });
+  return used;
 }
 const ACT_STYLE = { plage: ['casual'], rando: ['sport', 'casual'], sport: ['sport'], soiree: ['chic', 'soirée'], travail: ['chic'], neige: ['casual', 'sport'], ville: ['casual'] };
 export function packLocally(items, trip, rnd = Math.random) {
@@ -45,7 +60,7 @@ export function packLocally(items, trip, rnd = Math.random) {
     const act = acts[i % acts.length], temp = Math.round((trip.tmin + trip.tmax * 2) / 3), pool = {};
     for (const [id, x] of Object.entries(items)) if (x.cat !== 'chaussure' || shoes.size < maxShoes || shoes.has(id)) pool[id] = x;
     const look = makeLook(pool, { temp: ['soiree', 'travail'].includes(act) ? Math.min(temp, 22) : temp, rain: trip.rain, styles: ACT_STYLE[act], used }, rnd);
-    for (const id of look) { const c = items[id].cat; if (c === 'chaussure') shoes.add(id); used[id] = c === 'haut' || c === 'robe' ? -9 : c === 'pull' ? 3 : 4; }
+    for (const id of look) { const c = items[id].cat; if (c === 'chaussure') shoes.add(id); used[id] = c === 'haut' || c === 'robe' ? -9 : c === 'pull' ? 3 : c === 'sac' ? 12 : 4; }
     return { date, label: ACTS[act], items: look };
   });
   return { days, extras: basics(trip, dates.length), missing: [], note: '' };
@@ -74,6 +89,7 @@ export function withSlot(plan, soir, look) {
 export function catalog(items) {
   const ids = Object.keys(items);
   return { text: ids.map((id, i) => { const x = items[id]; return [i + 1, x.name.replace(/[|\n]/g, ' '), x.cat, x.color, x.warm, x.style].join('|'); }).join('\n'),
+    nums: some => some.map(id => ids.indexOf(id) + 1).filter(Boolean),
     back: ns => [...new Set((ns ?? []).map(n => ids[n - 1]).filter(Boolean))] };
 }
 export function cleanPack(ans, trip, back, items) {

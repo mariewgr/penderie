@@ -144,6 +144,7 @@ export async function remoteStore({ url, key }) {
     put: (c, id, data) => { const k = `${user.id}/${c}/${id}`; return write(k, { op: 'put', c, id, data }, d => d.put(data, k)); },
     del: (c, id) => { const k = `${user.id}/${c}/${id}`; return write(k, { op: 'del', c, id }, d => d.delete(k)); },
     async upload(blob) { const ref = `${user.id}/${uid()}.${blob.type.split('/')[1]}`; await write(ref, { op: 'up' }, (d, p) => p.put(blob, ref)); show(ref, blob); return ref; },
+    photo: async ref => await tx('photos', 'readonly', p => p.get(ref)) ?? must(await B.download(ref)),
     url: ref => urls[ref] ?? signed[ref]?.[0] ?? '',
     removePhoto: ref => write(ref, { op: 'rm' }, (d, p) => p.delete(ref)),
     async ask(task, text, images) {
