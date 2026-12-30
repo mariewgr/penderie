@@ -24,10 +24,10 @@ const backPlan = (d, old) => { old ? put('plans', d, old) : del('plans', d); ren
 const longSlot = (d, s) => long(d) + (s ? ', soir' : '');
 function del(c, id) { delete D[c][id]; touch(c, id); return persist(c + id, () => store.del(c, id)); }
 let toastT; const toastEl = $('#toast');
-function toast(msg, undo, done) {
+function toast(msg, undo, done, label = 'Annuler') {
   clearTimeout(toastT); toastEl.flush?.(); toastEl.flush = done;
   ($('#sheet').open ? $('#sheet') : document.body).append(toastEl); toastEl.textContent = msg; toastEl.hidden = false;
-  if (undo) { const b = document.createElement('button'); b.textContent = 'Annuler'; b.onclick = () => { toastEl.flush = null; toastEl.hidden = true; undo(); }; toastEl.append(b); }
+  if (undo) { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { toastEl.flush = null; toastEl.hidden = true; undo(); }; toastEl.append(b); }
   toastT = setTimeout(() => { toastEl.hidden = true; toastEl.flush?.(); toastEl.flush = null; }, undo ? 6000 : 3800);
 }
 const claudeMsg = e => ({ offline: 'Claude a besoin d\'une connexion.', rate: 'Claude est très demandé. Réessaie dans un moment.', not_allowed: "Ton adresse n'est pas dans ALLOWED_EMAILS.", missing: "La fonction « claude » n'est pas déployée." })[e?.code] ?? "Claude n'a pas répondu.";
@@ -125,7 +125,7 @@ sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); })
 // ---------- Fiche vêtement ----------
 const fields = (x, p) => `<label class="f">Nom<input id="${p}name" data-k="name" value="${esc(x.name)}" maxlength="80"></label><div class="two"><label class="f">Catégorie<select id="${p}cat" data-k="cat">${opts(CATS, x.cat)}</select></label><label class="f">Couleur<select id="${p}color" data-k="color">${opts(Object.fromEntries(Object.keys(COLORS).map(k => [k, cap(k)])), x.color)}</select></label><label class="f">Saison<select id="${p}warm" data-k="warm">${opts(WARM, x.warm)}</select></label><label class="f">Style<select id="${p}style" data-k="style">${opts(STYLES, x.style)}</select></label></div>`;
 function itemSheet(id) {
-  show('Vêtement', () => { const x = D.items[id], n = L.wearCounts(D.plans, today())[id], outs = newest('outfits').filter(([, o]) => o.items.includes(id)); return `<span class="tile" style="max-width:340px;margin:auto">${pic(id)}</span><p class="mute">${n ? `Porté ${n} fois d'après ton calendrier` : "Pas encore porté d'après ton calendrier"}</p>${x.original ? `<button class="b" data-a="swapPhoto" data-x="${id}">${x.shop ? 'Revenir à ma photo' : 'Mettre la photo de boutique'}</button>` : ''}<div class="stack" data-item="${id}">${fields(x, 'i-')}</div>${outs.length ? `<h3>Dans ces tenues</h3><div class="strip">${outs.map(([o, v]) => `<button class="tile" data-a="outfit" data-x="${o}" aria-label="${esc(v.name)}">${look(v.items)}</button>`).join('')}</div>` : ''}<div class="row"><button class="b go" data-a="with" data-x="${id}">Composer une tenue avec</button><button class="b" data-a="linge" data-x="${id}">${ic('linge')}${x.dirty ? 'C\'est propre' : 'Mettre au linge'}</button><button class="b bad" data-a="itemDel" data-x="${id}">Supprimer</button></div>`; });
+  show('Vêtement', () => { const x = D.items[id], n = L.wearCounts(D.plans, today())[id], outs = newest('outfits').filter(([, o]) => o.items.includes(id)); return `<span class="tile" style="max-width:340px;margin:auto">${pic(id)}</span><p class="mute">${n ? `Porté ${n} fois d'après ton calendrier` : "Pas encore porté d'après ton calendrier"}</p>${x.original ? `<button class="b" data-a="swapPhoto" data-x="${id}">${x.shop ? 'Revenir à ma photo' : 'Mettre la photo de boutique'}</button>` : ''}<div class="stack" data-item="${id}">${fields(x, 'i-')}</div>${shopBlock({ act: 'shopItem', id, wait: shopping.has(id), again: x.original, sent: 'La photo, le nom et la catégorie lui sont envoyés.' })}${outs.length ? `<h3>Dans ces tenues</h3><div class="strip">${outs.map(([o, v]) => `<button class="tile" data-a="outfit" data-x="${o}" aria-label="${esc(v.name)}">${look(v.items)}</button>`).join('')}</div>` : ''}<div class="row"><button class="b go" data-a="with" data-x="${id}">Composer une tenue avec</button><button class="b" data-a="linge" data-x="${id}">${ic('linge')}${x.dirty ? 'C\'est propre' : 'Mettre au linge'}</button><button class="b bad" data-a="itemDel" data-x="${id}">Supprimer</button></div>`; });
 }
 
 // ---------- Composer ----------
@@ -225,12 +225,14 @@ async function saveQueue() {
 let R = null;
 function retouch(q) {
   R = { q, mode: 'gomme', size: 14, tab: 'masque' };
-  show('Retoucher', () => `${chips({ masque: 'Contour', reglage: 'Réglages' }, R.tab, 'rtab', 1)}${R.tab === 'masque' ? `<canvas class="cv" id="cv"></canvas>${chips({ gomme: 'Effacer', garde: 'Restaurer' }, R.mode, 'rmode', 1)}<label class="f">Taille du pinceau<input id="r-size" type="range" min="4" max="40" value="${R.size}"></label><div class="row"><button class="b" data-a="rundo">Annuler le trait</button><button class="b" data-a="rfine" ${R.wait ? 'disabled' : ''}>${R.wait ?? 'Détourage plus précis'}</button></div><p class="mute s">La version plus précise charge 44 Mo la première fois.</p>${shopBlock(q)}`
+  show('Retoucher', () => `${chips({ masque: 'Contour', reglage: 'Réglages' }, R.tab, 'rtab', 1)}${R.tab === 'masque' ? `<canvas class="cv" id="cv"></canvas>${chips({ gomme: 'Effacer', garde: 'Restaurer' }, R.mode, 'rmode', 1)}<label class="f">Taille du pinceau<input id="r-size" type="range" min="4" max="40" value="${R.size}"></label><div class="row"><button class="b" data-a="rundo">Annuler le trait</button><button class="b" data-a="rfine" ${R.wait ? 'disabled' : ''}>${R.wait ?? 'Détourage plus précis'}</button></div><p class="mute s">La version plus précise charge 44 Mo la première fois.</p>${shopBlock({ act: 'shop', wait: q.shopWait, again: q.mine, sent: 'La photo entière, fond compris, lui est envoyée.', more: q.mine ? '<button class="b" data-a="shopMine">Revenir à ma photo</button>' : '' })}`
     : `<canvas class="cv" id="cv" style="cursor:default"></canvas>${q.p.fix ? `<label class="chk"><input id="r-auto" type="checkbox" ${q.p.auto ? 'checked' : ''}>Lumière et couleurs automatiques</label>` : ''}<label class="f">Rotation<input id="r-rot" type="range" min="-180" max="180" value="${q.p.rot}"></label><label class="f">Luminosité<input id="r-light" type="range" min="-50" max="50" value="${q.p.light}"></label><label class="f">Chaleur<input id="r-warm" type="range" min="-40" max="40" value="${q.p.warm}"></label>`}<div class="foot"><button class="b go" style="width:100%" data-a="rdone">Terminé</button></div>`);
   mountR();
 }
 // Photo de boutique : l'image redessinée est proposée à côté de la tienne (q.draft) ; si elle est choisie, la tienne reste dans q.mine.
-const shopBlock = q => store.mode !== 'supabase' ? '' : `<div class="stack sec"><h3>Photo de boutique</h3><p class="mute s">Une IA de Google redessine le vêtement défroissé, sans cintre ni personne. La photo entière, fond compris, lui est envoyée. Environ 3 centimes par essai. Un détail peut changer : tu compares avant de garder.</p><div class="row"><button class="b" data-a="shop" ${q.shopWait ? 'disabled' : ''}>${ic('star')}${q.shopWait ? 'En cours, jusqu\'à 2 minutes…' : 'Créer la photo de boutique'}</button>${q.mine ? '<button class="b" data-a="shopMine">Revenir à ma photo</button>' : ''}</div></div>`;
+const shopBlock = ({ act, id = '', wait, again, sent, more = '' }) => store.mode !== 'supabase' ? '' : `<div class="stack sec"><h3>Photo de boutique</h3><p class="mute s">${wait ? 'Jusqu\'à 2 minutes. Garde l\'app ouverte.' : `Une IA de Google redessine le vêtement défroissé, sans cintre ni personne. ${sent} Environ 3 centimes par essai. ${again ? 'La nouvelle remplace la photo de boutique précédente.' : 'Un détail peut changer : tu compares avant de garder.'}`}</p><div class="row"><button class="b" data-a="${act}" data-x="${id}" ${wait ? 'disabled' : ''}>${ic('star')}${wait ? 'En cours…' : again ? 'Refaire la photo de boutique' : 'Créer la photo de boutique'}</button>${more}</div></div>`;
+// a : ta photo, b : celle de boutique, chacune { url, cut }.
+const showPair = (id, a, b, mine, keep) => show('Quelle photo garder ?', () => `<div class="two" id="shop-pair">${[['Ta photo', mine, '', a], ['Photo de boutique', keep, 'go', b]].map(([t, act, c, p]) => `<div class="stack"><span class="tile"><img ${p.cut ? 'class="cutout"' : ''} src="${esc(p.url)}" alt="${t}"></span><button class="b ${c}" style="width:100%" data-a="${act}" data-x="${id}">${t}</button></div>`).join('')}</div><p class="mute s">Vérifie la couleur, le logo et les motifs. Ta photo est conservée dans tous les cas.</p>`);
 const shopMsg = e => ({ offline: 'La photo de boutique a besoin d\'une connexion.', missing: "La fonction « boutique » n'est pas déployée.", not_allowed: "Ton adresse n'est pas dans ALLOWED_EMAILS.", api_key: 'La clé Google est refusée. Vérifie GEMINI_API_KEY.', billing: 'Active la facturation de ton projet Google AI : ce modèle n\'a pas d\'offre gratuite.', rate: 'Limite Google atteinte. Réessaie dans un moment.', no_image: 'Google n\'a pas rendu d\'image pour cette photo.' })[e?.code] ?? "La photo de boutique n'a pas pu être créée.";
 async function shop() {
   const r = R, q = r.q, own = q.mine?.p ?? q.p; if (q.shopWait) return; q.shopWait = true; again(); mountR();
@@ -244,9 +246,27 @@ async function shop() {
 }
 async function compare(q) {
   const urls = await Promise.all([q.mine?.blob ?? P.finish(q.p), P.finish(q.draft)].map(async b => URL.createObjectURL(await b)));
-  R = null; show('Quelle photo garder ?', () => `<div class="two" id="shop-pair">${[['Ta photo', 'shopMine', ''], ['Photo de boutique', 'shopKeep', 'go']].map(([t, a, c], i) => `<div class="stack"><span class="tile"><img class="cutout" src="${urls[i]}" alt="${t}"></span><button class="b ${c}" style="width:100%" data-a="${a}" data-x="${q.id}">${t}</button></div>`).join('')}</div><p class="mute s">Vérifie la couleur, le logo et les motifs. Ta photo est conservée dans tous les cas.</p>`);
+  R = null; showPair(q.id, { url: urls[0], cut: !(q.mine?.p ?? q.p).whole }, { url: urls[1], cut: true }, 'shopMine', 'shopKeep');
   sheet.addEventListener('close', () => urls.forEach(u => URL.revokeObjectURL(u)), { once: true });
 }
+// Vêtement déjà enregistré : photo est la version affichée, original l'autre, shop dit si l'affichée est celle de boutique.
+const shopping = new Set(), shown = x => ({ photo: x.photo, cut: !!x.cut }), ownOf = x => x.shop ? x.original : shown(x), shopOf = x => x.shop ? shown(x) : x.original;
+const swapped = x => ({ ...x, ...x.original, shop: !x.shop, original: shown(x) });
+async function shopItem(id) {
+  if (shopping.has(id)) return; shopping.add(id); again();
+  let msg; try {
+    const x = D.items[id], p = await P.open(await store.photo(ownOf(x).photo)), blob = await P.finish(await P.fromShop(await store.shop(P.forShop(p), `${x.name}, ${CATS[x.cat]}`)));
+    // Enregistrée dès son arrivée, sans changer la version affichée : une image payée ne se perd pas si l'app se ferme.
+    if (D.items[id]) { const photo = await store.upload(blob), y = D.items[id]; if (y) { const old = shopOf(y)?.photo, fresh = { photo, cut: true }; put('items', id, y.shop ? { ...y, ...fresh } : { ...y, original: fresh }); if (old) store.removePhoto(old).catch(console.error); } }
+  } catch (e) { console.error(e); msg = shopMsg(e); }
+  shopping.delete(id); if (!D.items[id]) return;
+  const here = $('#sheet [data-item]')?.dataset.item === id; if (here) document.activeElement?.blur(); // valide un champ en cours de saisie
+  if (msg) { if (here) again(); return toast(msg); }
+  if (here) return compareItem(id);
+  if (!sheet.open) render(); toast(`Photo de boutique prête : ${D.items[id].name}`, () => D.items[id] && compareItem(id), null, 'Voir');
+}
+function compareItem(id) { const x = D.items[id], side = v => ({ url: store.url(v.photo), cut: v.cut }); showPair(id, side(ownOf(x)), side(shopOf(x)), 'itemMine', 'itemShop'); }
+function chooseItem(id, keep) { const x = D.items[id]; if (!!x.shop !== keep) put('items', id, swapped(x)); itemSheet(id); }
 async function shopChoose(q, keep) {
   if (keep) { q.mine ??= { p: q.p, blob: await P.finish(q.p) }; q.p = q.draft; } else if (q.mine) { q.p = q.mine.p; q.mine = null; }
   q.draft = null; R = null; await preview(q); queueSheet();
@@ -306,7 +326,7 @@ const A = {
   add: () => queue.length ? queueSheet() : $('#file').click(), pickfile: () => $('#file').click(), queue: queueSheet,
   cat: x => { F.cat = x; const s = $('.chips').scrollLeft; render(); $('.chips').scrollLeft = s; },
   item: itemSheet,
-  swapPhoto: id => { const x = D.items[id]; put('items', id, { ...x, photo: x.original.photo, cut: x.original.cut, shop: !x.shop, original: { photo: x.photo, cut: x.cut } }); again(); },
+  swapPhoto: id => { put('items', id, swapped(D.items[id])); again(); }, shopItem, itemMine: id => chooseItem(id, false), itemShop: id => chooseItem(id, true),
   shop, shopSee: id => compare(queue.find(q => q.id === id)), shopKeep: id => shopChoose(queue.find(q => q.id === id), true), shopMine: id => shopChoose(id ? queue.find(q => q.id === id) : R.q, false),
   linge: id => { setDirty([id], !D.items[id].dirty); again(); },
   propre: () => { const l = Object.keys(D.items).filter(i => D.items[i].dirty); toast(`${pieces(l.length)} de nouveau propre${l.length > 1 ? 's' : ''}`, setDirty(l, false)); },
@@ -402,7 +422,7 @@ document.addEventListener('submit', async e => {
   }
 });
 addEventListener('hashchange', () => { const v = location.hash.slice(1); if (VIEWS[v] && v !== view) go(v); });
-addEventListener('beforeunload', e => { if (queue.length) e.preventDefault(); });
+addEventListener('beforeunload', e => { if (queue.length || shopping.size) e.preventDefault(); });
 // Au changement de jour, le calendrier suit s'il montrait aujourd'hui. Pas pendant qu'un panneau est ouvert : il vise le jour choisi.
 let now = today();
 function newDay() { const t = today(); if (t === now || sheet.open) return false; if (C.sel === now) { C.sel = t; C.month = t.slice(0, 7); } now = t; return true; }

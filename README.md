@@ -42,7 +42,7 @@ Il nomme et classe les vêtements, propose des tenues selon l'occasion et compos
 Le modèle est `claude-opus-5-5`, modifiable dans `index.ts`. Si Claude décline une demande, l'API peut passer à un modèle de secours (`fallbacks`).
 
 ### 5. Photo de boutique (facultatif, payant à l'usage)
-Dans « Retoucher », une IA de Google (`gemini-nano-banana-3`) redessine le vêtement défroissé, sans cintre ni personne. Tu compares et tu choisis ; ta photo est conservée. Environ 0,034 $ par essai, sans offre gratuite.
+Dans « Retoucher » ou sur la fiche d'un vêtement déjà enregistré, une IA de Google (`gemini-nano-banana-3`) redessine le vêtement défroissé, sans cintre ni personne. Tu compares et tu choisis ; ta photo est conservée. Environ 0,034 $ par essai, sans offre gratuite.
 
 1. Sur https://aistudio.google.com/apikey, crée une clé dans un projet dont la **facturation est activée**. Fixe-toi un budget ou un plafond de dépenses.
 2. Supabase, **Edge Functions > Secrets** : ajoute `GEMINI_API_KEY`. `ALLOWED_EMAILS` (étape 4) doit aussi contenir ton adresse.
