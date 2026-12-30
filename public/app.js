@@ -48,6 +48,7 @@ const newest = c => Object.entries(D[c]).sort((a, b) => (b[1].at ?? 0) - (a[1].a
 const V = {
   garde() {
     const all = newest('items'); if (!all.length && !queue.length) return emptyWardrobe();
+    if (!all.some(([, x]) => x.cat === F.cat)) F.cat = '';
     const cats = { '': `Tout (${all.length})` }; for (const k in CATS) { const n = all.filter(([, x]) => x.cat === k).length; if (n) cats[k] = `${CATS[k]} (${n})`; }
     return `${queue.length ? `<button class="b" data-a="queue">${queue.length} photo${queue.length > 1 ? 's' : ''} à enregistrer</button>` : ''}
       <div class="two"><input id="q" type="search" placeholder="Chercher" aria-label="Chercher un vêtement" value="${esc(F.q)}"><select id="warm" aria-label="Saison">${opts({ 0: 'Toutes saisons', 1: 'Été', 2: 'Mi-saison', 3: 'Hiver' }, F.warm)}</select></div>
@@ -84,7 +85,7 @@ const progress = t => { const keys = [...[...L.packed(t).keys()].filter(i => D.i
 function tripView(id, t) {
   const p = progress(t), use = [...L.packed(t)].filter(([i]) => D.items[i]), chk = (k, label, sub, img = '') => `<label class="chk"><input type="checkbox" data-c="pack" data-x="${esc(k)}" ${t.packed?.[k] ? 'checked' : ''}>${img}<span class="g">${esc(label)}${sub ? `<span class="mute s"> ${esc(sub)}</span>` : ''}</span>${k.startsWith('x:') ? `<button class="ic" data-a="extraDel" data-x="${esc(k.slice(2))}" aria-label="Enlever ${esc(label)}">${ic('x')}</button>` : ''}</label>`;
   return `<button class="row" data-a="tripBack">${ic('left')}Tous les voyages</button>
-    <div class="row sp"><h2>${esc(t.dest)}</h2><button class="b" data-a="tripEdit">Modifier</button></div>
+    <div class="row sp"><h2>${esc(t.dest)}</h2><button class="b" data-a="tripEdit" ${busy === id ? 'disabled' : ''}>Modifier</button></div>
     <p class="mute">Du ${short(t.start)} au ${short(t.end)}, ${t.tmin} à ${t.tmax} °C${t.rain ? ', pluie probable' : ''}. ${esc((t.acts ?? []).map(a => ACTS[a]).join(', '))}</p>
     ${busy === id ? `<p class="b">Je prépare ta valise… ${store.mode === 'supabase' ? 'Cela peut prendre une minute.' : ''}</p>` : !t.days?.length ? `<button class="b go" data-a="pack">${ic('star')}Préparer ma valise</button>` : `
     ${t.note ? `<p>${esc(t.note)}</p>` : ''}
@@ -108,7 +109,7 @@ function go(v) { view = v; if (location.hash.slice(1) !== v) history.replaceStat
 const sheet = $('#sheet');
 function show(title, fn) { sheetFn = () => { sheet.innerHTML = `<div class="sh"><div class="top"><h2>${esc(title)}</h2><button class="ic" data-a="close" aria-label="Fermer">${ic('x')}</button></div><div class="stack">${fn()}</div></div>`; if (!toastEl.hidden) sheet.append(toastEl); }; sheetFn(); if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; }
 const again = () => { const y = sheet.scrollTop; sheetFn?.(); sheet.scrollTop = y; };
-sheet.addEventListener('close', () => { if (sheet.open) return render(); /* déjà rouvert */ sheetFn = null; document.body.append(toastEl); sheet.innerHTML = ''; render(); });
+sheet.addEventListener('close', () => { if (sheet.open) return render(); /* déjà rouvert */ sheetFn = null; document.body.append(toastEl); sheet.innerHTML = ''; newDay(); render(); if (R) A.rdone(); /* fermer la retouche la garde, comme « Terminé » */ });
 sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
 
 // ---------- Fiche vêtement ----------
@@ -141,7 +142,7 @@ function tripForm(id) {
   show(id ? 'Modifier le voyage' : 'Préparer un voyage', () => `<form class="stack" data-f="trip"><label class="f">Destination<input id="t-dest" data-t="dest" value="${esc(T.t.dest)}" placeholder="Lisbonne" required maxlength="80"></label>
     <div class="two"><label class="f">Départ<input id="t-start" data-t="start" type="date" value="${T.t.start}" required></label><label class="f">Retour<input id="t-end" data-t="end" type="date" value="${T.t.end}" required></label></div>
     <div><button type="button" class="b" data-a="meteo">Remplir avec la météo</button> <span id="t-met" class="mute s">${esc(T.met)}</span></div>
-    <div class="two"><label class="f">Minimum (°C)<input id="t-tmin" data-t="tmin" type="number" inputmode="numeric" min="-40" max="50" value="${T.t.tmin}" required></label><label class="f">Maximum (°C)<input id="t-tmax" data-t="tmax" type="number" inputmode="numeric" min="-40" max="50" value="${T.t.tmax}" required></label></div>
+    <div class="two"><label class="f">Minimum (°C)<input id="t-tmin" data-t="tmin" type="number" min="-40" max="50" value="${T.t.tmin}" required></label><label class="f">Maximum (°C)<input id="t-tmax" data-t="tmax" type="number" min="-40" max="50" value="${T.t.tmax}" required></label></div>
     <label class="chk"><input id="t-rain" data-t="rain" type="checkbox" ${T.t.rain ? 'checked' : ''}>Pluie probable</label><h3>Au programme</h3>${chips(ACTS, T.t.acts, 'act', 1)}<h3>Bagage</h3>${chips({ cabine: 'Cabine', soute: 'Soute' }, T.t.bag, 'bag', 1)}
     <div class="foot row"><button class="b go" style="flex:1">${id ? 'Enregistrer' : 'Préparer ma valise'}</button>${id ? `<button type="button" class="b bad" data-a="tripDel" data-x="${id}">Supprimer</button>` : ''}</div></form>`);
 }
@@ -209,12 +210,14 @@ function drawR() { const cv = $('#cv'), c = P.compose(R.q.p, 480, '#f6f6f6'); cv
 
 // ---------- Compte ----------
 let authMode = 'in', authErr = '', seed = null, oldLocal = null;
+// Une fois envoyées, les données de l'appareil ne sont plus proposées : les renvoyer ferait revenir ce qui a été supprimé.
+const sentKey = () => 'penderie-envoye-' + store.user.id;
 const authView = () => `<form class="form stack" data-f="auth"><h2>${{ in: 'Connecte-toi', up: 'Crée ton compte', lost: 'Mot de passe oublié', set: 'Nouveau mot de passe' }[authMode]}</h2>${authMode === 'set' ? '' : '<label class="f">E-mail<input id="a-mail" type="email" autocomplete="username" required></label>'}${authMode === 'lost' ? '' : `<label class="f">Mot de passe<input id="a-pass" type="password" minlength="8" autocomplete="${authMode === 'in' ? 'current-password' : 'new-password'}" required></label>`}<p role="alert">${esc(authErr)}</p><button class="b go" style="width:100%">${{ in: 'Se connecter', up: 'Créer mon compte', lost: 'Recevoir un lien', set: 'Enregistrer' }[authMode]}</button>${authMode === 'in' ? '<div class="row sp"><button type="button" data-a="auth" data-x="up">Créer un compte</button><button type="button" data-a="auth" data-x="lost">Mot de passe oublié</button></div>' : '<button type="button" data-a="auth" data-x="in">Retour à la connexion</button>'}</form>`;
 function account() {
   if (store.mode === 'supabase' && !store.user) return;
-  show('Compte et données', () => `${store.mode === 'supabase' ? `<p>Connecté avec ${esc(store.user.email)}</p>` : '<p>Mode local : tes vêtements restent dans ce navigateur. Remplis config.js pour les retrouver sur tous tes appareils.</p>'}<p class="mute">${Object.keys(D.items).length} vêtements, ${Object.keys(D.outfits).length} tenues, ${Object.keys(D.plans).length} jours planifiés, ${Object.keys(D.trips).length} voyages</p><div class="row">${seed?.some(x => !D.items[x.id]) ? `<button class="b" data-a="seed">Importer mes ${seed.length} vêtements</button>` : ''}${oldLocal ? '<button class="b" data-a="migrate">Envoyer les données de cet appareil</button>' : ''}${store.mode === 'supabase' ? '<button class="b" data-a="signout">Se déconnecter</button>' : ''}</div><p id="prog" class="mute" role="status"></p>`);
+  show('Compte et données', () => `${store.mode === 'supabase' ? `<p>Connecté avec ${esc(store.user.email)}</p>` : '<p>Mode local : tes vêtements restent dans ce navigateur. Remplis config.js pour les retrouver sur tous tes appareils.</p>'}<p class="mute">${Object.keys(D.items).length} vêtements, ${Object.keys(D.outfits).length} tenues, ${Object.keys(D.plans).length} jours planifiés, ${Object.keys(D.trips).length} voyages</p><div class="row">${seed?.some(x => !D.items[x.id]) ? `<button class="b" data-a="seed">Importer mes ${seed.length} vêtements</button>` : ''}${oldLocal && !localStorage.getItem(sentKey()) ? '<button class="b" data-a="migrate">Envoyer les données de cet appareil</button>' : ''}${store.mode === 'supabase' ? '<button class="b" data-a="signout">Se déconnecter</button>' : ''}</div><p id="prog" class="mute" role="status"></p>`);
 }
-async function bulk(list, label, step) { let n = 0, bad = 0; const queue = [...list], say = m => { const p = $('#prog'); p ? p.textContent = m : toast(m); }; await Promise.all(Array.from({ length: 5 }, async () => { while (queue.length) { const x = queue.shift(); try { await step(x); } catch (e) { console.error(e); bad++; } if (++n % 10 === 0) say(`${label} : ${n} sur ${list.length}`); } })); try { await enter(false); } catch (e) { console.error(e); if (store.cached) D = await store.cached(); render(); } if (sheet.open) again(); toast(bad ? `${bad} élément(s) en échec. Relance pour les reprendre.` : 'Import terminé'); }
+async function bulk(list, label, step) { let n = 0, bad = 0; const queue = [...list], say = m => { const p = $('#prog'); p ? p.textContent = m : toast(m); }; await Promise.all(Array.from({ length: 5 }, async () => { while (queue.length) { const x = queue.shift(); try { await step(x); } catch (e) { console.error(e); bad++; } if (++n % 10 === 0) say(`${label} : ${n} sur ${list.length}`); } })); try { await enter(false); } catch (e) { console.error(e); if (store.cached) D = await store.cached(); render(); } if (sheet.open) again(); toast(bad ? `${bad} élément(s) en échec. Relance pour les reprendre.` : 'Import terminé'); return !bad; }
 let loadN = 0;
 // Recharge tout. Attend la fermeture du panneau ouvert, sauf si wait vaut false ; seul le dernier chargement lancé compte.
 async function enter(wait = true) {
@@ -273,11 +276,11 @@ const A = {
   extraDel: n => { const t = structuredClone(D.trips[tripId]); t.extras = t.extras.filter(e => e.name !== n); put('trips', tripId, t); render(); },
   qdel: id => { queue = queue.filter(q => q.id !== id); queue.length ? again() : sheet.close(); }, qsave: saveQueue, retouch: id => retouch(queue.find(q => q.id === id)),
   rtab: t => { R.tab = t; again(); mountR(); }, rmode: m => { R.mode = m; again(); mountR(); }, rundo: () => R.b.undo(),
-  rfine: async () => { const r = R, say = m => { r.wait = m; const b = $('[data-a=rfine]'); if (b && R === r) { b.textContent = m; b.disabled = true; } }; say('Chargement…'); try { await P.autoCut(r.q.p, 'precis', v => say(v < 1 ? `Chargement : ${Math.round(v * 100)} %` : 'Détourage…')); } catch (e) { console.error(e); toast('Le détourage précis a échoué.'); } r.wait = undefined; if (R === r) { again(); mountR(); } },
+  rfine: async () => { const r = R, say = m => { r.wait = m; const b = $('[data-a=rfine]'); if (b && R === r) { b.textContent = m; b.disabled = true; } }; say('Chargement…'); try { await P.autoCut(r.q.p, 'precis', v => say(v < 1 ? `Chargement : ${Math.round(v * 100)} %` : 'Détourage…')); } catch (e) { console.error(e); toast('Le détourage précis a échoué.'); } r.wait = undefined; if (R === r) { again(); mountR(); } else if (queue.includes(r.q)) { await preview(r.q); refreshQ(r.q); } },
   rdone: async () => { const q = R.q; R = null; await preview(q); queueSheet(); },
   auth: m => { authMode = m; authErr = ''; render(); }, signout: async () => { try { await store.signOut(); } catch (e) { console.error(e); return toast(e?.code === 'pending' ? 'Des modifications attendent d\'être envoyées. Reconnecte-toi à Internet avant de te déconnecter.' : 'Déconnexion impossible. Vérifie ta connexion.'); } loadN++; store.user = null; D = Object.fromEntries(COLS.map(c => [c, {}])); sheet.close(); },
   seed: () => bulk(seed.filter(s => !D.items[s.id]), 'Import', async ({ id, file, ...x }) => { const r = await fetch('seed/' + file); if (!r.ok) throw new Error(file); await store.put('items', id, { ...x, photo: await store.upload(await r.blob()) }); }),
-  migrate: async () => { const o = oldLocal.data, list = COLS.flatMap(c => Object.entries(o[c]).filter(([id]) => !D[c][id]).map(([id, x]) => [c, id, x])); await bulk(list, 'Envoi', async ([c, id, x]) => { if (c === 'items') { const b = await oldLocal.store.photo(x.photo); if (!b) throw new Error('photo'); x = { ...x, photo: await store.upload(b) }; } await store.put(c, id, x); }); },
+  migrate: async () => { const o = oldLocal.data, list = COLS.flatMap(c => Object.entries(o[c]).filter(([id]) => !D[c][id]).map(([id, x]) => [c, id, x])); const all = await bulk(list, 'Envoi', async ([c, id, x]) => { if (c === 'items') { const b = await oldLocal.store.photo(x.photo); if (!b) throw new Error('photo'); x = { ...x, photo: await store.upload(b) }; } await store.put(c, id, x); }); if (all) { localStorage.setItem(sentKey(), '1'); if (sheet.open) again(); } },
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; if (b.closest('label')) e.preventDefault(); A[b.dataset.a]?.(b.dataset.x); });
 document.addEventListener('input', e => {
@@ -317,7 +320,11 @@ document.addEventListener('submit', async e => {
 });
 addEventListener('hashchange', () => { const v = location.hash.slice(1); if (VIEWS[v] && v !== view) go(v); });
 addEventListener('beforeunload', e => { if (queue.length) e.preventDefault(); });
-let hiddenAt = 0; document.addEventListener('visibilitychange', async () => { if (document.hidden) return void (hiddenAt = Date.now()); if (store?.mode === 'supabase' && store.user && Date.now() - hiddenAt > 60000 && !sheet.open && !busy) try { await Promise.all(Object.values(chains)); await enter(); } catch (e) { console.error(e); } });
+// Au changement de jour, le calendrier suit s'il montrait aujourd'hui. Pas pendant qu'un panneau est ouvert : il vise le jour choisi.
+let now = today();
+function newDay() { const t = today(); if (t === now || sheet.open) return false; if (C.sel === now) { C.sel = t; C.month = t.slice(0, 7); } now = t; return true; }
+setInterval(() => { if (newDay()) render(); }, 60000);
+let hiddenAt = 0; document.addEventListener('visibilitychange', async () => { if (document.hidden) return void (hiddenAt = Date.now()); if (newDay()) render(); if (store?.mode === 'supabase' && store.user && Date.now() - hiddenAt > 60000 && !sheet.open && !busy) try { await Promise.all(Object.values(chains)); await enter(); } catch (e) { console.error(e); } });
 
 // ---------- Tirer vers le bas pour actualiser ----------
 const ptr = $('#ptr'), PULL = 70; let pull = null, refreshing = false;
@@ -345,10 +352,13 @@ try {
   if ('serviceWorker' in navigator && !dev) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Mode hors ligne indisponible', e));
   navigator.storage?.persist?.();
   if (cfg.url && cfg.key) {
+    // Lu avant supabase-js, qui efface l'adresse et peut annoncer la récupération avant qu'on l'écoute.
+    const recovery = location.hash.includes('type=recovery');
     store = await remoteStore(cfg);
     store.onsync = s => { sync = s; showSync(); if (s.refused) toast(`${s.refused} modification(s) refusée(s) par Supabase. Actualise, puis recommence.`); };
     addEventListener('online', showSync); addEventListener('offline', showSync);
-    store.auth.onAuthStateChange((ev, s) => { if (ev === 'PASSWORD_RECOVERY') { store.user = null; authMode = 'set'; render(); } else if (ev === 'SIGNED_OUT') { store.user = null; render(); } });
+    if (recovery && store.user) { store.user = null; authMode = 'set'; }
+    store.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') { store.user = null; render(); } });
     const loc = await localStore().catch(() => null), data = await loc?.load(); if (data && Object.values(data).some(x => Object.keys(x).length)) oldLocal = { store: loc, data };
     if (store.user && authMode !== 'set') {
       // La copie de l'appareil s'affiche tout de suite, puis Supabase la met à jour.
