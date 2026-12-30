@@ -41,6 +41,11 @@ Il nomme et classe les vêtements, propose des tenues selon l'occasion et compos
 
 Le modèle est `claude-opus-5-5`, modifiable dans `index.ts`. Si Claude décline une demande, l'API peut passer à un modèle de secours (`fallbacks`).
 
+## Hors ligne
+Après une première ouverture avec connexion, l'app s'ouvre et se modifie sans réseau. Les modifications attendent sur l'appareil (« 3 à envoyer » en haut) et partent au retour de la connexion, tant que l'app est ouverte. Si la même fiche a été modifiée sur deux appareils, le dernier envoi l'emporte. Claude et la météo ont besoin du réseau. Le détourage marche hors ligne s'il a déjà servi une fois sur l'appareil.
+
+Se déconnecter efface la copie gardée sur l'appareil. Sur localhost, le service worker est désactivé.
+
 ## Ce qui part où
 - Le détourage se fait sur l'appareil.
 - Photo détourée, fiches, tenues et voyages : ton projet Supabase, lisibles par ton compte seulement.
@@ -48,7 +53,7 @@ Le modèle est `claude-opus-5-5`, modifiable dans `index.ts`. Si Claude décline
 - Météo : la destination et les dates partent chez Open-Meteo.
 
 ## Code
-`public/app.js` interface, `logic.js` tenues et valise, `photo.js` et `cut.js` détourage, `store.js` données.
+`public/app.js` interface, `logic.js` tenues et valise, `photo.js` et `cut.js` détourage, `store.js` données et file d'envoi, `sw.js` ouverture hors ligne (un nouveau fichier de l'app s'ajoute à sa liste `SHELL`), `supabase.js` bibliothèque supabase-js 2.45.4.
 Tests : `node --test tests/logic.test.mjs`
 
 Détourage : modèles U²-Net (u2netp) et silueta, distribués par le projet rembg, exécutés par ONNX Runtime Web.

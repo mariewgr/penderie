@@ -15,12 +15,14 @@ const F = { cat: '', q: '', warm: 0 }, C = { month: today().slice(0, 7), sel: to
 // ---------- Données ----------
 const chains = {};
 function persist(key, f) { return chains[key] = (chains[key] ?? Promise.resolve()).then(f).catch(e => { console.error(e); toast("Pas enregistré. Vérifie ta connexion, puis recommence."); }); }
-function put(c, id, data) { D[c][id] = data; const copy = structuredClone(data); return persist(c + id, () => store.put(c, id, copy)); }
+// Clés modifiées pendant un chargement : la version à l'écran l'emporte sur celle qui arrive.
+const loading = new Set(), touch = (c, id) => loading.forEach(s => s.add(c + '/' + id));
+function put(c, id, data) { D[c][id] = data; touch(c, id); const copy = structuredClone(data); return persist(c + id, () => store.put(c, id, copy)); }
 // Tenue d'un jour : s vaut 'soir' pour le soir, '' pour la journée.
 const setPlan = (d, s, o) => { const p = L.withSlot(D.plans[d], s, o); return p ? put('plans', d, p) : D.plans[d] && del('plans', d); };
 const backPlan = (d, old) => { old ? put('plans', d, old) : del('plans', d); render(); };
 const longSlot = (d, s) => long(d) + (s ? ', soir' : '');
-function del(c, id) { delete D[c][id]; return persist(c + id, () => store.del(c, id)); }
+function del(c, id) { delete D[c][id]; touch(c, id); return persist(c + id, () => store.del(c, id)); }
 let toastT; const toastEl = $('#toast');
 function toast(msg, undo, done) {
   clearTimeout(toastT); toastEl.flush?.(); toastEl.flush = done;
@@ -28,7 +30,7 @@ function toast(msg, undo, done) {
   if (undo) { const b = document.createElement('button'); b.textContent = 'Annuler'; b.onclick = () => { toastEl.flush = null; toastEl.hidden = true; undo(); }; toastEl.append(b); }
   toastT = setTimeout(() => { toastEl.hidden = true; toastEl.flush?.(); toastEl.flush = null; }, undo ? 6000 : 3800);
 }
-const claudeMsg = e => ({ rate: 'Claude est très demandé. Réessaie dans un moment.', not_allowed: "Ton adresse n'est pas dans ALLOWED_EMAILS.", missing: "La fonction « claude » n'est pas déployée." })[e?.code] ?? "Claude n'a pas répondu.";
+const claudeMsg = e => ({ offline: 'Claude a besoin d\'une connexion.', rate: 'Claude est très demandé. Réessaie dans un moment.', not_allowed: "Ton adresse n'est pas dans ALLOWED_EMAILS.", missing: "La fonction « claude » n'est pas déployée." })[e?.code] ?? "Claude n'a pas répondu.";
 
 // ---------- Morceaux d'interface ----------
 const src = id => esc(store.url(D.items[id]?.photo)), alive = ids => (ids ?? []).filter(i => D.items[i]);
@@ -98,7 +100,7 @@ function render() {
   if (!store) return; const gate = store.mode === 'supabase' && !store.user;
   $('#title').textContent = gate ? 'Penderie' : VIEWS[view]; $('#account').innerHTML = ic('user'); $('#nav').hidden = gate;
   $('#nav').innerHTML = `<div class="p">${Object.entries(VIEWS).map(([k, v]) => `<button data-a="go" data-x="${k}" ${k === view ? 'aria-current="page"' : ''}>${ic(k)}${v}</button>`).join('')}</div><button class="add" data-a="add" aria-label="Ajouter des vêtements">${ic('plus')}</button>`;
-  $('#main').innerHTML = gate ? authView() : V[view]();
+  $('#main').innerHTML = gate ? authView() : V[view](); showSync();
 }
 function go(v) { view = v; if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v); render(); scrollTo(0, 0); }
 
@@ -154,35 +156,44 @@ async function pack(id) {
   } catch (e) { failed = claudeMsg(e); }
   r ??= L.packLocally(D.items, t); busy = null; if (!D.trips[id]) return render();
   const mine = (t.extras ?? []).filter(e => e.mine && !r.extras.some(x => x.name === e.name));
-  put('trips', id, { ...D.trips[id], ...r, extras: [...r.extras, ...mine], packed: {} }); render(); if (failed) toast(failed + " J'ai préparé la valise avec les règles de base.");
+  const old = D.trips[id]; put('trips', id, { ...old, ...r, extras: [...r.extras, ...mine] }); render();
+  const undo = old.days?.length && (() => { if (D.trips[id]) put('trips', id, old); render(); });
+  if (failed || undo) toast(failed ? failed + " J'ai préparé la valise avec les règles de base." : 'Valise refaite', undo);
 }
 
 // ---------- Import ----------
 function queueCard(q) {
   return `<div class="stack sec" id="q-${q.id}" data-q="${q.id}"><div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:14px"><span class="tile" style="width:132px;flex:none">${q.url ? `<img src="${q.url}" alt="Aperçu">` : ''}${q.state === 'cut' ? '<i class="spin"></i>' : ''}</span><div class="stack" style="flex:1"><p class="mute s">${q.state === 'cut' ? (q.load < 1 ? `Chargement de l'outil : ${Math.round(q.load * 100)} %` : 'Détourage en cours…') : q.state === 'err' ? "Le vêtement n'a pas été reconnu. Essaie sur un fond plus uni." : q.tag ? 'Claude reconnaît le vêtement…' : 'Prêt'}</p><div class="row">${q.state === 'ok' ? `<button class="b" data-a="retouch" data-x="${q.id}">Retoucher</button>` : ''}<button class="b bad" data-a="qdel" data-x="${q.id}">Enlever</button></div></div></div>${q.state === 'ok' ? fields(q.x, `q${q.id}-`) : ''}</div>`;
 }
-function queueSheet() { show('Nouveaux vêtements', () => `${queue.map(queueCard).join('')}<button class="b" data-a="pickfile">${ic('plus')}Autres photos</button><div class="foot"><button class="b go" style="width:100%" data-a="qsave" id="qsave">${saveLabel()}</button></div>`); }
-const ready = () => queue.filter(q => q.state === 'ok'), saveLabel = () => ready().length ? `Enregistrer (${ready().length})` : 'Détourage en cours…';
+function queueSheet() { show('Nouveaux vêtements', () => `${queue.map(queueCard).join('')}<button class="b" data-a="pickfile">${ic('plus')}Autres photos</button><div class="foot"><button class="b go" style="width:100%" data-a="qsave" id="qsave" ${ready().length ? '' : 'disabled'}>${saveLabel()}</button></div>`); }
+const ready = () => queue.filter(q => q.state === 'ok'), saveLabel = () => ready().length ? `Enregistrer (${ready().length})` : queue.some(q => q.state === 'cut') ? 'Détourage en cours…' : 'Aucune photo à enregistrer';
+// Reporte les réponses de Claude sur la fiche, même déjà enregistrée, sans toucher à ce que tu as rempli ou corrigé.
+function applyTags(q) {
+  const free = Object.keys(q.x).filter(k => !q.touched.has(k) && q.tags[k] != null), pickTags = l => Object.fromEntries(l.map(k => [k, q.tags[k]]));
+  if (!q.saved) return Object.assign(q.x, pickTags(free));
+  const x = D.items[q.id], l = x ? free.filter(k => x[k] === q.saved[k] && x[k] !== q.tags[k]) : [];
+  if (l.length) { put('items', q.id, { ...x, ...pickTags(l) }); if (!sheet.open) render(); }
+}
 function refreshQ(q) { const el = $('#q-' + q.id); if (!el) return; if (!el.contains(document.activeElement) || document.activeElement.tagName === 'BUTTON') el.outerHTML = queueCard(q); else if (q.url) { const i = el.querySelector('.tile img'); if (i) i.src = q.url; } const b = $('#qsave'); if (b) { b.textContent = saveLabel(); b.disabled = !ready().length; } }
 async function preview(q) { const b = await P.finish(q.p); if (q.url) URL.revokeObjectURL(q.url); q.blob = b; q.url = URL.createObjectURL(b); }
 async function addFiles(files) {
   const fresh = [...files].map(file => ({ id: uid(), file, state: 'cut', load: 1, x: { name: '', cat: 'haut', color: 'noir', warm: 2, style: 'casual' }, touched: new Set() })); if (!fresh.length) return;
-  queue.push(...fresh); queueSheet(); $('#qsave').disabled = !ready().length;
+  queue.push(...fresh); queueSheet();
   for (const q of fresh) {
     if (!queue.includes(q)) continue;
     try { q.p = await P.open(q.file); await P.autoCut(q.p, 'rapide', v => { q.load = v; refreshQ(q); }); q.load = 1; q.x.color = P.mainColor(q.p); await preview(q); q.state = 'ok'; } catch (e) { console.error(e); q.state = 'err'; }
     q.file = null; refreshQ(q);
   }
-  const ok = fresh.filter(q => q.state === 'ok' && queue.includes(q));
+  const ok = fresh.filter(q => q.state === 'ok' && (q.saved || queue.includes(q)));
   if (store.mode === 'supabase') for (let i = 0; i < ok.length; i += 6) {
     const part = ok.slice(i, i + 6); part.forEach(q => { q.tag = true; refreshQ(q); });
-    try { const r = await store.ask('tag', `Voici ${part.length} photo(s).`, part.map(q => P.forClaude(q.p))); part.forEach((q, n) => { const t = r.items?.[n]; if (t) for (const k in q.x) if (!q.touched.has(k) && t[k] != null) q.x[k] = t[k]; }); } catch (e) { toast(claudeMsg(e) + ' Remplis les fiches à la main.'); i = ok.length; }
+    try { const r = await store.ask('tag', `Voici ${part.length} photo(s).`, part.map(q => P.forClaude(q.p))); part.forEach((q, n) => { q.tags = r.items?.[n]; if (q.tags) applyTags(q); }); } catch (e) { toast(claudeMsg(e) + ' Remplis les fiches à la main.'); i = ok.length; }
     part.forEach(q => { q.tag = false; refreshQ(q); });
   }
 }
 async function saveQueue() {
   const b = $('#qsave'), list = ready(); b.disabled = true; b.textContent = 'Enregistrement…'; let n = 0;
-  for (const q of list) try { const photo = await store.upload(q.blob), x = { ...q.x, name: q.x.name.trim() || `${cap(CATS[q.x.cat].replace(/s$/, ''))} ${q.x.color}`, photo, at: Date.now() + n }; await store.put('items', q.id, x); D.items[q.id] = x; queue = queue.filter(y => y !== q); URL.revokeObjectURL(q.url); n++; } catch (e) { console.error(e); }
+  for (const q of list) try { const photo = await store.upload(q.blob), x = { ...q.x, name: q.x.name.trim() || `${cap(CATS[q.x.cat].replace(/s$/, ''))} ${q.x.color}`, photo, at: Date.now() + n }; await store.put('items', q.id, x); D.items[q.id] = x; touch('items', q.id); q.saved = x; if (q.tags) applyTags(q); queue = queue.filter(y => y !== q); URL.revokeObjectURL(q.url); n++; } catch (e) { console.error(e); }
   if (n < list.length) { again(); return toast(`${list.length - n} photo(s) pas enregistrée(s). Réessaie.`); }
   if (queue.length) again(); else sheet.close(); view = 'garde'; render(); toast(n > 1 ? `${n} vêtements ajoutés` : 'Vêtement ajouté');
 }
@@ -203,8 +214,23 @@ function account() {
   if (store.mode === 'supabase' && !store.user) return;
   show('Compte et données', () => `${store.mode === 'supabase' ? `<p>Connecté avec ${esc(store.user.email)}</p>` : '<p>Mode local : tes vêtements restent dans ce navigateur. Remplis config.js pour les retrouver sur tous tes appareils.</p>'}<p class="mute">${Object.keys(D.items).length} vêtements, ${Object.keys(D.outfits).length} tenues, ${Object.keys(D.plans).length} jours planifiés, ${Object.keys(D.trips).length} voyages</p><div class="row">${seed?.some(x => !D.items[x.id]) ? `<button class="b" data-a="seed">Importer mes ${seed.length} vêtements</button>` : ''}${oldLocal ? '<button class="b" data-a="migrate">Envoyer les données de cet appareil</button>' : ''}${store.mode === 'supabase' ? '<button class="b" data-a="signout">Se déconnecter</button>' : ''}</div><p id="prog" class="mute" role="status"></p>`);
 }
-async function bulk(list, label, step) { let n = 0, bad = 0; const queue = [...list], say = m => { const p = $('#prog'); p ? p.textContent = m : toast(m); }; await Promise.all(Array.from({ length: 5 }, async () => { while (queue.length) { const x = queue.shift(); try { await step(x); } catch (e) { console.error(e); bad++; } if (++n % 10 === 0) say(`${label} : ${n} sur ${list.length}`); } })); D = await store.load(); render(); if (sheet.open) again(); toast(bad ? `${bad} élément(s) en échec. Relance pour les reprendre.` : 'Import terminé'); }
-async function enter() { D = await store.load(); render(); }
+async function bulk(list, label, step) { let n = 0, bad = 0; const queue = [...list], say = m => { const p = $('#prog'); p ? p.textContent = m : toast(m); }; await Promise.all(Array.from({ length: 5 }, async () => { while (queue.length) { const x = queue.shift(); try { await step(x); } catch (e) { console.error(e); bad++; } if (++n % 10 === 0) say(`${label} : ${n} sur ${list.length}`); } })); try { await enter(false); } catch (e) { console.error(e); if (store.cached) D = await store.cached(); render(); } if (sheet.open) again(); toast(bad ? `${bad} élément(s) en échec. Relance pour les reprendre.` : 'Import terminé'); }
+let loadN = 0;
+// Recharge tout. Attend la fermeture du panneau ouvert, sauf si wait vaut false ; seul le dernier chargement lancé compte.
+async function enter(wait = true) {
+  const n = ++loadN, seen = new Set(); loading.add(seen);
+  try {
+    const fresh = await store.load();
+    while (wait && sheet.open) await new Promise(r => sheet.addEventListener('close', r, { once: true }));
+    if (n !== loadN) return;
+    for (const k of seen) { const i = k.indexOf('/'), c = k.slice(0, i), id = k.slice(i + 1); if (D[c][id]) fresh[c][id] = D[c][id]; else delete fresh[c][id]; }
+    const a = document.activeElement, typing = a.id && a.matches('#main input') ? [a.id, a.value] : null;
+    D = fresh; render();
+    const b = typing && $('#' + typing[0]); if (b) { b.value = typing[1]; b.focus(); }
+  } finally { loading.delete(seen); }
+}
+let sync = { pending: 0 };
+function showSync() { $('#sync').textContent = store?.mode !== 'supabase' || !store.user ? '' : sync.pending ? `${sync.pending} à envoyer` : navigator.onLine ? '' : 'Hors ligne'; }
 
 // ---------- Actions ----------
 const A = {
@@ -249,7 +275,7 @@ const A = {
   rtab: t => { R.tab = t; again(); mountR(); }, rmode: m => { R.mode = m; again(); mountR(); }, rundo: () => R.b.undo(),
   rfine: async () => { const r = R, say = m => { r.wait = m; const b = $('[data-a=rfine]'); if (b && R === r) { b.textContent = m; b.disabled = true; } }; say('Chargement…'); try { await P.autoCut(r.q.p, 'precis', v => say(v < 1 ? `Chargement : ${Math.round(v * 100)} %` : 'Détourage…')); } catch (e) { console.error(e); toast('Le détourage précis a échoué.'); } r.wait = undefined; if (R === r) { again(); mountR(); } },
   rdone: async () => { const q = R.q; R = null; await preview(q); queueSheet(); },
-  auth: m => { authMode = m; authErr = ''; render(); }, signout: async () => { await store.signOut(); store.user = null; D = Object.fromEntries(COLS.map(c => [c, {}])); sheet.close(); },
+  auth: m => { authMode = m; authErr = ''; render(); }, signout: async () => { try { await store.signOut(); } catch (e) { console.error(e); return toast(e?.code === 'pending' ? 'Des modifications attendent d\'être envoyées. Reconnecte-toi à Internet avant de te déconnecter.' : 'Déconnexion impossible. Vérifie ta connexion.'); } loadN++; store.user = null; D = Object.fromEntries(COLS.map(c => [c, {}])); sheet.close(); },
   seed: () => bulk(seed.filter(s => !D.items[s.id]), 'Import', async ({ id, file, ...x }) => { const r = await fetch('seed/' + file); if (!r.ok) throw new Error(file); await store.put('items', id, { ...x, photo: await store.upload(await r.blob()) }); }),
   migrate: async () => { const o = oldLocal.data, list = COLS.flatMap(c => Object.entries(o[c]).filter(([id]) => !D[c][id]).map(([id, x]) => [c, id, x])); await bulk(list, 'Envoi', async ([c, id, x]) => { if (c === 'items') { const b = await oldLocal.store.photo(x.photo); if (!b) throw new Error('photo'); x = { ...x, photo: await store.upload(b) }; } await store.put(c, id, x); }); },
 };
@@ -274,8 +300,9 @@ document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target.dataset.f;
   if (f === 'extra') { const n = $('#extra').value.trim(), t = D.trips[tripId]; if (n && !t.extras.some(x => x.name === n)) { put('trips', tripId, { ...t, extras: [...t.extras, { name: n, qty: 1, mine: true }] }); render(); $('#extra').focus(); } }
   if (f === 'trip') { const { id, t } = T; if (t.end < t.start) return toast('Le retour est avant le départ.'); if (L.range(t.start, addDays(t.end, 1)).length > 31) return toast('Choisis un voyage de 30 jours au plus.'); if (t.tmin > t.tmax) [t.tmin, t.tmax] = [t.tmax, t.tmin];
-    const old = D.trips[id], key = id ?? uid(), redo = !old || ['start', 'end', 'tmin', 'tmax', 'rain', 'bag', 'dest'].some(k => old[k] !== t[k]) || String(old.acts) !== String(t.acts);
-    if (redo) { delete t.days; delete t.note; } t.dest = t.dest.trim(); put('trips', key, t); tripId = key; view = 'voyages'; sheet.close(); go('voyages'); if (!old) pack(key); }
+    const old = D.trips[id], key = id ?? uid(), redo = !old || ['start', 'end', 'tmin', 'tmax', 'rain', 'bag'].some(k => old[k] !== t[k]) || String(old.acts) !== String(t.acts);
+    if (redo) { delete t.days; delete t.note; } t.dest = t.dest.trim(); put('trips', key, t); tripId = key; view = 'voyages'; sheet.close(); go('voyages'); if (!old) pack(key);
+    else if (redo && old.days?.length) toast('Voyage modifié, valise à refaire', () => { if (D.trips[key]) put('trips', key, old); render(); }); }
   if (f === 'auth') {
     const mail = $('#a-mail')?.value.trim(), password = $('#a-pass')?.value, au = store.auth, back = location.origin + location.pathname; authErr = '';
     const r = authMode === 'in' ? await au.signInWithPassword({ email: mail, password }) : authMode === 'up' ? await au.signUp({ email: mail, password, options: { emailRedirectTo: back } }) : authMode === 'lost' ? await au.resetPasswordForEmail(mail, { redirectTo: back }) : await au.updateUser({ password });
@@ -315,11 +342,18 @@ try {
   if (VIEWS[location.hash.slice(1)]) view = location.hash.slice(1);
   const cfg = window.PENDERIE ?? {}, dev = ['localhost', '127.0.0.1'].includes(location.hostname);
   if (dev) seed = await fetch('seed/seed.json').then(r => r.ok ? r.json() : null).catch(() => null);
+  if ('serviceWorker' in navigator && !dev) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Mode hors ligne indisponible', e));
+  navigator.storage?.persist?.();
   if (cfg.url && cfg.key) {
     store = await remoteStore(cfg);
+    store.onsync = s => { sync = s; showSync(); if (s.refused) toast(`${s.refused} modification(s) refusée(s) par Supabase. Actualise, puis recommence.`); };
+    addEventListener('online', showSync); addEventListener('offline', showSync);
     store.auth.onAuthStateChange((ev, s) => { if (ev === 'PASSWORD_RECOVERY') { store.user = null; authMode = 'set'; render(); } else if (ev === 'SIGNED_OUT') { store.user = null; render(); } });
     const loc = await localStore().catch(() => null), data = await loc?.load(); if (data && Object.values(data).some(x => Object.keys(x).length)) oldLocal = { store: loc, data };
-    if (store.user && authMode !== 'set') await enter(); else render();
-  } else { store = await localStore(); navigator.storage?.persist?.(); await enter(); }
-  if ('serviceWorker' in navigator && !dev) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Mode hors ligne indisponible', e));
+    if (store.user && authMode !== 'set') {
+      // La copie de l'appareil s'affiche tout de suite, puis Supabase la met à jour.
+      const copy = await store.cached(), any = COLS.some(c => Object.keys(copy[c]).length); if (any) { D = copy; render(); }
+      try { await enter(); } catch (e) { if (store.user && !any) throw e; console.warn(e); }
+    } else render();
+  } else { store = await localStore(); await enter(); }
 } catch (e) { console.error(e); $('#main').innerHTML = '<div class="empty"><h2>Ta penderie ne s\'ouvre pas</h2><p>Vérifie ta connexion, puis recharge la page.</p></div>'; }
