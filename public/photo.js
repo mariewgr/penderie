@@ -99,6 +99,15 @@ export function compose(p, size = 640, bg) {
 const blob = (c, t, q) => new Promise(r => c.toBlob(r, t, q));
 export async function finish(p) { const c = compose(p), b = await blob(c, 'image/webp', .88); return b?.type === 'image/webp' ? b : blob(c, 'image/png'); }
 export const forClaude = p => compose(p, 384, '#f6f6f6').toDataURL('image/jpeg', .8).split(',')[1];
+// Ce que reçoit l'IA de boutique : la photo d'origine, plus parlante que le détourage, sauf si tu as retouché le contour toi-même.
+export function forShop(p) {
+  if (p.undo.length) return compose(p, 1000, '#fff').toDataURL('image/jpeg', .92).split(',')[1];
+  const { width: w, height: h, data } = p.img, c = canvas(w, h), im = new ImageData(new Uint8ClampedArray(data), w, h), v = im.data, t = tables(p), g = ctx(c);
+  if (t) for (let i = 0; i < v.length; i += 4) for (let j = 0; j < 3; j++) v[i + j] = t[j][v[i + j]];
+  g.putImageData(im, 0, 0); g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+  return c.toDataURL('image/jpeg', .92).split(',')[1];
+}
+export async function fromShop(png) { const p = await open(await (await fetch('data:image/png;base64,' + png)).blob()); await autoCut(p); return p; }
 export function mainColor(p) {
   const hex = Object.entries(COLORS).filter(([, v]) => v[0] === '#').map(([k, v]) => [k, [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16))]), n = {}, d = p.img.data, t = tables(p), v = (i, j) => t ? t[j][d[i * 4 + j]] : d[i * 4 + j]; let best = 'noir';
   for (let i = 0; i < p.alpha.length; i += 37) if (p.alpha[i] > 200) { let m = 1e9, k; for (const [name, c] of hex) { const e = (c[0] - v(i, 0)) ** 2 + (c[1] - v(i, 1)) ** 2 + (c[2] - v(i, 2)) ** 2; if (e < m) { m = e; k = name; } } n[k] = (n[k] ?? 0) + 1; if (n[k] > (n[best] ?? 0)) best = k; }

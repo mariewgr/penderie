@@ -1,6 +1,8 @@
 // Accès aux données : Supabase si config.js est rempli, sinon ce navigateur (IndexedDB).
 export const COLS = ['items', 'outfits', 'plans', 'trips'];
 const uid = () => crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+// Photos d'un vêtement : celle affichée, et l'autre version s'il a une photo de boutique.
+export const photosOf = x => [x.photo, x.original?.photo].filter(Boolean);
 const blank = () => Object.fromEntries(COLS.map(c => [c, {}]));
 
 // Ouvre une base et renvoie tx(magasins, mode, f) : f reçoit les magasins, la promesse attend la fin de la transaction.
@@ -20,7 +22,7 @@ export async function localStore() {
     async load() {
       const [k, v] = await Promise.all([tx('docs', 'readonly', s => s.getAllKeys()), tx('docs', 'readonly', s => s.getAll())]), out = blank();
       k.forEach((key, i) => { const n = key.indexOf('/'); if (out[key.slice(0, n)]) out[key.slice(0, n)][key.slice(n + 1)] = v[i]; });
-      await this.sign(Object.values(out.items).map(x => x.photo)); return out;
+      await this.sign(Object.values(out.items).flatMap(photosOf)); return out;
     },
     put: (c, id, d) => tx('docs', 'readwrite', s => s.put(d, c + '/' + id)),
     del: (c, id) => tx('docs', 'readwrite', s => s.delete(c + '/' + id)),
@@ -90,7 +92,7 @@ export async function remoteStore({ url, key }) {
   addEventListener('online', flush);
 
   // ---------- Photos ----------
-  const refsOf = out => [...new Set(Object.values(out.items).map(x => x.photo).filter(Boolean))];
+  const refsOf = out => [...new Set(Object.values(out.items).flatMap(photosOf))];
   const show = (ref, blob) => { urls[ref] ??= URL.createObjectURL(blob); };
   async function sign(refs) {
     const now = Date.now() / 1000, need = refs.filter(r => !urls[r] && !(signed[r]?.[1] > now + 86400));
@@ -132,7 +134,7 @@ export async function remoteStore({ url, key }) {
         await tx(['docs', 'photos', 'outbox'], 'readwrite', (d, p, o) => {
           const wait = o.getAll(of(who)), docs = d.getAllKeys(of(who)), photos = p.getAllKeys(of(who));
           photos.onsuccess = () => {
-            const skip = new Set([...sent, ...wait.result.map(e => e.key)]), used = new Set([...server.values(), ...wait.result.map(e => e.data)].map(x => x?.photo));
+            const skip = new Set([...sent, ...wait.result.map(e => e.key)]), used = new Set([...server.values(), ...wait.result.map(e => e.data)].flatMap(x => x ? photosOf(x) : []));
             for (const k of docs.result) if (!server.has(k) && !skip.has(k)) d.delete(k);
             for (const [k, x] of server) if (!skip.has(k)) d.put(x, k);
             for (const k of photos.result) if (!used.has(k) && !skip.has(k)) p.delete(k);
@@ -152,6 +154,12 @@ export async function remoteStore({ url, key }) {
       const { data, error } = await sb.functions.invoke('claude', { body: { task, text, images } });
       if (error) { const s = error.context?.status; throw { code: s === 429 ? 'rate' : s === 403 ? 'not_allowed' : s === 404 ? 'missing' : 'claude' }; }
       return data;
+    },
+    async shop(image, hint) {
+      if (!navigator.onLine) throw { code: 'offline' };
+      const { data, error } = await sb.functions.invoke('boutique', { body: { image, hint } });
+      if (error) { const r = error.context, b = await r?.json?.().catch(() => null); throw { code: b?.error ?? (r?.status === 404 ? 'missing' : 'google') }; }
+      return data.image;
     },
     // Refuse tant que des modifications attendent : la copie de l'appareil est effacée ensuite.
     async signOut() {

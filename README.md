@@ -41,6 +41,13 @@ Il nomme et classe les vêtements, propose des tenues selon l'occasion et compos
 
 Le modèle est `claude-opus-5-5`, modifiable dans `index.ts`. Si Claude décline une demande, l'API peut passer à un modèle de secours (`fallbacks`).
 
+### 5. Photo de boutique (facultatif, payant à l'usage)
+Dans « Retoucher », une IA de Google (`gemini-nano-banana-3`) redessine le vêtement défroissé, sans cintre ni personne. Tu compares et tu choisis ; ta photo est conservée. Environ 0,034 $ par essai, sans offre gratuite.
+
+1. Sur https://aistudio.google.com/apikey, crée une clé dans un projet dont la **facturation est activée**. Fixe-toi un budget ou un plafond de dépenses.
+2. Supabase, **Edge Functions > Secrets** : ajoute `GEMINI_API_KEY`. `ALLOWED_EMAILS` (étape 4) doit aussi contenir ton adresse.
+3. **Edge Functions > Deploy a new function > Via Editor** : nomme-la `boutique`, colle `supabase/functions/boutique/index.ts`, déploie, puis désactive « Verify JWT » dans ses réglages.
+
 ## Ajouter un vêtement
 La photo est détourée, éclaircie, débarrassée de sa dominante de couleur, redressée et cadrée sur le vêtement. Tout se corrige dans « Retoucher ». Si le fond est difficile, l'app passe seule au détourage précis (44 Mo la première fois). Si rien n'y fait, elle garde la photo entière. Un mur ou un drap clair donne les couleurs les plus justes.
 
@@ -58,6 +65,7 @@ Se déconnecter efface la copie gardée sur l'appareil. Sur localhost, le servic
 - Le détourage se fait sur l'appareil.
 - Photo détourée, fiches, tenues et voyages : ton projet Supabase, lisibles par ton compte seulement.
 - Avec Claude activé : une petite image détourée, et la liste texte de ta garde-robe, partent chez Anthropic.
+- Photo de boutique, seulement quand tu appuies sur le bouton : la photo entière, fond compris, le nom et la catégorie partent chez Google.
 - Météo : la destination ou ta ville, et les dates, partent chez Open-Meteo.
 
 ## Code

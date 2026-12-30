@@ -3,3 +3,6 @@ project_id = "penderie"
 # La fonction vérifie elle-même la session (auth.getUser), voir index.ts.
 [functions.claude]
 verify_jwt = false
+
+[functions.boutique]
+verify_jwt = false
