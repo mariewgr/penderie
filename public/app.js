@@ -34,7 +34,8 @@ const claudeMsg = e => ({ offline: 'Claude a besoin d\'une connexion.', rate: 'C
 
 // ---------- Morceaux d'interface ----------
 const src = id => esc(store.url(D.items[id]?.photo)), alive = ids => (ids ?? []).filter(i => D.items[i]);
-const pic = id => `<img src="${src(id)}" alt="${esc(D.items[id].name)}" loading="lazy" decoding="async">`;
+// cut : détouré par l'app, donc transparent autour. Les photos importées ont déjà leur fond blanc.
+const pic = id => `<img ${D.items[id].cut ? 'class="cutout"' : ''} src="${src(id)}" alt="${esc(D.items[id].name)}" loading="lazy" decoding="async">`;
 const look = ids => { const a = L.sortLook(alive(ids), D.items).slice(0, 9); return a.length ? `<span class="look n${a.length > 4 ? 5 : a.length}">${a.map(i => `<span>${pic(i)}</span>`).join('')}</span>` : '<span class="look"></span>'; };
 const tile = (id, a, on) => `<button class="tile" data-a="${a}" data-x="${esc(id)}" ${on == null ? '' : `aria-pressed="${on}"`} aria-label="${esc(D.items[id].name)}${D.items[id].dirty ? ', au linge' : ''}">${pic(id)}${D.items[id].dirty ? `<span class="lg">${ic('linge')}</span>` : ''}${on ? `<span class="ok">${ic('ok')}</span>` : ''}</button>`;
 const chips = (o, cur, a, wrap) => `<div class="chips ${wrap ? 'wrap' : ''}">${Object.entries(o).map(([k, v]) => `<button class="chip" data-a="${a}" data-x="${esc(k)}" aria-pressed="${Array.isArray(cur) ? cur.includes(k) : String(cur) === k}">${v}</button>`).join('')}</div>`;
@@ -187,7 +188,7 @@ async function pack(id) {
 
 // ---------- Import ----------
 function queueCard(q) {
-  return `<div class="stack sec" id="q-${q.id}" data-q="${q.id}"><div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:14px"><span class="tile" style="width:132px;flex:none">${q.url ? `<img src="${q.url}" alt="Aperçu">` : ''}${q.state === 'cut' ? '<i class="spin"></i>' : ''}</span><div class="stack" style="flex:1"><p class="mute s">${q.state === 'cut' ? (q.load < 1 ? `Chargement de l'outil : ${Math.round(q.load * 100)} %` : 'Détourage en cours…') : q.state === 'err' ? "Le vêtement n'a pas été reconnu. Essaie sur un fond plus uni." : q.tag ? 'Claude reconnaît le vêtement…' : 'Prêt'}</p><div class="row">${q.state === 'ok' ? `<button class="b" data-a="retouch" data-x="${q.id}">Retoucher</button>` : ''}<button class="b bad" data-a="qdel" data-x="${q.id}">Enlever</button></div></div></div>${q.state === 'ok' ? fields(q.x, `q${q.id}-`) : ''}</div>`;
+  return `<div class="stack sec" id="q-${q.id}" data-q="${q.id}"><div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:14px"><span class="tile" style="width:132px;flex:none">${q.url ? `<img ${q.p.whole ? '' : 'class="cutout"'} src="${q.url}" alt="Aperçu">` : ''}${q.state === 'cut' ? '<i class="spin"></i>' : ''}</span><div class="stack" style="flex:1"><p class="mute s">${q.state === 'cut' ? (q.load < 1 ? `Chargement de l'outil : ${Math.round(q.load * 100)} %` : 'Détourage en cours…') : q.state === 'err' ? "Cette photo ne s'ouvre pas. Essaies-en une autre." : q.tag ? 'Claude reconnaît le vêtement…' : q.p.whole ? 'Fond gardé : je n\'ai pas réussi à isoler le vêtement. « Retoucher » permet de l\'effacer.' : q.p.auto && q.p.fix || q.p.rot ? 'Prêt, photo améliorée' : 'Prêt'}</p><div class="row">${q.state === 'ok' ? `<button class="b" data-a="retouch" data-x="${q.id}">Retoucher</button>` : ''}<button class="b bad" data-a="qdel" data-x="${q.id}">Enlever</button></div></div></div>${q.state === 'ok' ? fields(q.x, `q${q.id}-`) : ''}</div>`;
 }
 function queueSheet() { show('Nouveaux vêtements', () => `${queue.map(queueCard).join('')}<button class="b" data-a="pickfile">${ic('plus')}Autres photos</button><div class="foot"><button class="b go" style="width:100%" data-a="qsave" id="qsave" ${ready().length ? '' : 'disabled'}>${saveLabel()}</button></div>`); }
 const ready = () => queue.filter(q => q.state === 'ok'), saveLabel = () => ready().length ? `Enregistrer (${ready().length})` : queue.some(q => q.state === 'cut') ? 'Détourage en cours…' : 'Aucune photo à enregistrer';
@@ -205,7 +206,7 @@ async function addFiles(files) {
   queue.push(...fresh); queueSheet();
   for (const q of fresh) {
     if (!queue.includes(q)) continue;
-    try { q.p = await P.open(q.file); await P.autoCut(q.p, 'rapide', v => { q.load = v; refreshQ(q); }); q.load = 1; q.x.color = P.mainColor(q.p); await preview(q); q.state = 'ok'; } catch (e) { console.error(e); q.state = 'err'; }
+    try { q.p = await P.prepare(q.file, v => { q.load = v; refreshQ(q); }); q.load = 1; q.x.color = P.mainColor(q.p); await preview(q); q.state = 'ok'; } catch (e) { console.error(e); q.state = 'err'; }
     q.file = null; refreshQ(q);
   }
   const ok = fresh.filter(q => q.state === 'ok' && (q.saved || queue.includes(q)));
@@ -217,7 +218,7 @@ async function addFiles(files) {
 }
 async function saveQueue() {
   const b = $('#qsave'), list = ready(); b.disabled = true; b.textContent = 'Enregistrement…'; let n = 0;
-  for (const q of list) try { const photo = await store.upload(q.blob), x = { ...q.x, name: q.x.name.trim() || `${cap(CATS[q.x.cat].replace(/s$/, ''))} ${q.x.color}`, photo, at: Date.now() + n }; await store.put('items', q.id, x); D.items[q.id] = x; touch('items', q.id); q.saved = x; if (q.tags) applyTags(q); queue = queue.filter(y => y !== q); URL.revokeObjectURL(q.url); n++; } catch (e) { console.error(e); }
+  for (const q of list) try { const photo = await store.upload(q.blob), x = { ...q.x, name: q.x.name.trim() || `${cap(CATS[q.x.cat].replace(/s$/, ''))} ${q.x.color}`, photo, cut: !q.p.whole, at: Date.now() + n }; await store.put('items', q.id, x); D.items[q.id] = x; touch('items', q.id); q.saved = x; if (q.tags) applyTags(q); queue = queue.filter(y => y !== q); URL.revokeObjectURL(q.url); n++; } catch (e) { console.error(e); }
   if (n < list.length) { again(); return toast(`${list.length - n} photo(s) pas enregistrée(s). Réessaie.`); }
   if (queue.length) again(); else sheet.close(); view = 'garde'; render(); toast(n > 1 ? `${n} vêtements ajoutés` : 'Vêtement ajouté');
 }
@@ -225,11 +226,11 @@ let R = null;
 function retouch(q) {
   R = { q, mode: 'gomme', size: 14, tab: 'masque' };
   show('Retoucher', () => `${chips({ masque: 'Contour', reglage: 'Réglages' }, R.tab, 'rtab', 1)}${R.tab === 'masque' ? `<canvas class="cv" id="cv"></canvas>${chips({ gomme: 'Effacer', garde: 'Restaurer' }, R.mode, 'rmode', 1)}<label class="f">Taille du pinceau<input id="r-size" type="range" min="4" max="40" value="${R.size}"></label><div class="row"><button class="b" data-a="rundo">Annuler le trait</button><button class="b" data-a="rfine" ${R.wait ? 'disabled' : ''}>${R.wait ?? 'Détourage plus précis'}</button></div><p class="mute s">La version plus précise charge 44 Mo la première fois.</p>`
-    : `<canvas class="cv" id="cv" style="cursor:default"></canvas><label class="f">Rotation<input id="r-rot" type="range" min="-180" max="180" value="${q.p.rot}"></label><label class="f">Luminosité<input id="r-light" type="range" min="-50" max="50" value="${q.p.light}"></label><label class="f">Chaleur<input id="r-warm" type="range" min="-40" max="40" value="${q.p.warm}"></label>`}<div class="foot"><button class="b go" style="width:100%" data-a="rdone">Terminé</button></div>`);
+    : `<canvas class="cv" id="cv" style="cursor:default"></canvas>${q.p.fix ? `<label class="chk"><input id="r-auto" type="checkbox" ${q.p.auto ? 'checked' : ''}>Lumière et couleurs automatiques</label>` : ''}<label class="f">Rotation<input id="r-rot" type="range" min="-180" max="180" value="${q.p.rot}"></label><label class="f">Luminosité<input id="r-light" type="range" min="-50" max="50" value="${q.p.light}"></label><label class="f">Chaleur<input id="r-warm" type="range" min="-40" max="40" value="${q.p.warm}"></label>`}<div class="foot"><button class="b go" style="width:100%" data-a="rdone">Terminé</button></div>`);
   mountR();
 }
 function mountR() { const cv = $('#cv'); if (!cv) return; if (R.tab === 'masque') R.b = P.brush(cv, R.q.p, R); else drawR(); }
-function drawR() { const cv = $('#cv'), c = P.compose(R.q.p, 480, '#f6f6f6'); cv.width = cv.height = 480; cv.getContext('2d').drawImage(c, 0, 0); }
+function drawR() { const cv = $('#cv'), c = P.compose(R.q.p, 480, '#fff'); cv.width = cv.height = 480; cv.getContext('2d').drawImage(c, 0, 0); }
 
 // ---------- Compte ----------
 let authMode = 'in', authErr = '', seed = null, oldLocal = null;
@@ -330,7 +331,7 @@ const A = {
   extraDel: n => { const t = structuredClone(D.trips[tripId]); t.extras = t.extras.filter(e => e.name !== n); put('trips', tripId, t); render(); },
   qdel: id => { queue = queue.filter(q => q.id !== id); queue.length ? again() : sheet.close(); }, qsave: saveQueue, retouch: id => retouch(queue.find(q => q.id === id)),
   rtab: t => { R.tab = t; again(); mountR(); }, rmode: m => { R.mode = m; again(); mountR(); }, rundo: () => R.b.undo(),
-  rfine: async () => { const r = R, say = m => { r.wait = m; const b = $('[data-a=rfine]'); if (b && R === r) { b.textContent = m; b.disabled = true; } }; say('Chargement…'); try { await P.autoCut(r.q.p, 'precis', v => say(v < 1 ? `Chargement : ${Math.round(v * 100)} %` : 'Détourage…')); } catch (e) { console.error(e); toast('Le détourage précis a échoué.'); } r.wait = undefined; if (R === r) { again(); mountR(); } else if (queue.includes(r.q)) { await preview(r.q); refreshQ(r.q); } },
+  rfine: async () => { const r = R, say = m => { r.wait = m; const b = $('[data-a=rfine]'); if (b && R === r) { b.textContent = m; b.disabled = true; } }; say('Chargement…'); try { await P.autoCut(r.q.p, 'precis', v => say(v < 1 ? `Chargement : ${Math.round(v * 100)} %` : 'Détourage…')); r.q.p.whole = false; P.balance(r.q.p); } catch (e) { console.error(e); toast('Le détourage précis a échoué.'); } r.wait = undefined; if (R === r) { again(); mountR(); } else if (queue.includes(r.q)) { await preview(r.q); refreshQ(r.q); } },
   rdone: async () => { const q = R.q; R = null; await preview(q); queueSheet(); },
   auth: m => { authMode = m; authErr = ''; render(); }, signout: async () => { try { await store.signOut(); } catch (e) { console.error(e); return toast(e?.code === 'pending' ? 'Des modifications attendent d\'être envoyées. Reconnecte-toi à Internet avant de te déconnecter.' : 'Déconnexion impossible. Vérifie ta connexion.'); } loadN++; store.user = null; D = Object.fromEntries(COLS.map(c => [c, {}])); sheet.close(); },
   seed: () => bulk(seed.filter(s => !D.items[s.id]), 'Import', async ({ id, file, ...x }) => { const r = await fetch('seed/' + file); if (!r.ok) throw new Error(file); await store.put('items', id, { ...x, photo: await store.upload(await r.blob()) }); }),
@@ -349,6 +350,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target; if (t.id === 'file') { const f = [...t.files]; t.value = ''; addFiles(f); }
+  if (t.id === 'r-auto') { R.q.p.auto = t.checked; drawR(); }
   if (t.id === 'warm') { F.warm = +t.value; $('#grid').innerHTML = gridItems(); }
   if (t.id === 'sort') { F.sort = t.value; $('#grid').innerHTML = gridItems(); }
   if (t.id === 'g-city') { G.place = t.value.trim(); G.touched = false; localStorage.setItem(CITY, G.place); ideaWeather(G); }

@@ -39,7 +39,7 @@ function keepLarge(m) {
   for (let i = 0; i < m.length; i++) if (m[i] > .4 && !lab[i]) {
     size[++id] = 0; st.push(i); lab[i] = id;
     while (st.length) { const p = st.pop(); size[id]++; const x = p % S;
-      for (const q of [x && p - 1, x < S - 1 && p + 1, p - S, p + S]) if (q !== false && q >= 0 && q < m.length && m[q] > .4 && !lab[q]) { lab[q] = id; st.push(q); } }
+      for (const q of [x > 0 && p - 1, x < S - 1 && p + 1, p - S, p + S]) if (q !== false && q >= 0 && q < m.length && m[q] > .4 && !lab[q]) { lab[q] = id; st.push(q); } }
   }
   const big = Math.max(...size);
   for (let i = 0; i < m.length; i++) if (lab[i] && size[lab[i]] < big * .06) m[i] = 0;

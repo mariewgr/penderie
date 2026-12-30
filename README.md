@@ -41,6 +41,9 @@ Il nomme et classe les vêtements, propose des tenues selon l'occasion et compos
 
 Le modèle est `claude-opus-5-5`, modifiable dans `index.ts`. Si Claude décline une demande, l'API peut passer à un modèle de secours (`fallbacks`).
 
+## Ajouter un vêtement
+La photo est détourée, éclaircie, débarrassée de sa dominante de couleur, redressée et cadrée sur le vêtement. Tout se corrige dans « Retoucher ». Si le fond est difficile, l'app passe seule au détourage précis (44 Mo la première fois). Si rien n'y fait, elle garde la photo entière. Un mur ou un drap clair donne les couleurs les plus justes.
+
 ## Linge, météo et sauvegarde
 - **Linge** : une pièce au linge ne sort plus dans les tenues proposées. La valise peut la contenir, avec la mention « au linge ».
 - **Météo** : indique ta ville dans « Proposer une tenue » ; elle est retenue sur cet appareil. Pendant un voyage, c'est la destination qui compte.

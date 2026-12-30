@@ -12,10 +12,11 @@ function cut(img, kind, note) {
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 const ctx = c => c.getContext('2d', { willReadFrequently: true });
 
-export async function open(file) {
+// crop : zone à garder, en fractions de la photo.
+export async function open(file, [x0, y0, x1, y1] = [0, 0, 1, 1]) {
   const im = new Image(), u = URL.createObjectURL(file);
-  try { im.src = u; await im.decode(); const k = Math.min(1, 1000 / Math.max(im.naturalWidth, im.naturalHeight)), c = canvas(Math.round(im.naturalWidth * k), Math.round(im.naturalHeight * k)); ctx(c).drawImage(im, 0, 0, c.width, c.height);
-    return { img: ctx(c).getImageData(0, 0, c.width, c.height), alpha: null, rot: 0, light: 0, warm: 0, undo: [] };
+  try { im.src = u; await im.decode(); const w = (x1 - x0) * im.naturalWidth, h = (y1 - y0) * im.naturalHeight, k = Math.min(1, 1000 / Math.max(w, h)), c = canvas(Math.round(w * k), Math.round(h * k)); ctx(c).drawImage(im, x0 * im.naturalWidth, y0 * im.naturalHeight, w, h, 0, 0, c.width, c.height);
+    return { img: ctx(c).getImageData(0, 0, c.width, c.height), scale: k, alpha: null, whole: false, fix: null, auto: true, rot: 0, light: 0, warm: 0, undo: [] };
   } finally { URL.revokeObjectURL(u); }
 }
 export async function autoCut(p, kind = 'rapide', note = () => {}) {
@@ -24,6 +25,49 @@ export async function autoCut(p, kind = 'rapide', note = () => {}) {
   // Image déjà détourée (par exemple « Copier le sujet » sur iPhone) : on garde sa transparence.
   p.alpha = clear > n * .02 && kind === 'rapide' ? Uint8ClampedArray.from({ length: n }, (_, i) => data[i * 4 + 3]) : await cut(p.img, kind, note);
   p.undo = [];
+}
+// Part du masque qui hésite entre vêtement et fond ; 1 si presque rien n'est reconnu.
+function doubt(a) { let on = 0, soft = 0; for (const v of a) if (v > 30) { on++; if (v < 225) soft++; } return on < a.length * .01 ? 1 : soft / on; }
+const area = a => { let n = 0; for (const v of a) if (v > 128) n++; return n; };
+// De la photo brute au vêtement présentable. Ne refuse que les fichiers illisibles : si le fond résiste, la photo entière est gardée (whole).
+export async function prepare(file, note) {
+  let p = await open(file), kind = 'rapide';
+  const attempt = async (q, k) => { try { await autoCut(q, k, note); return true; } catch (e) { console.warn(e); return false; } };
+  if (!await attempt(p, kind) || doubt(p.alpha) > UNSURE) { const quick = p.alpha; if (await attempt(p, 'precis') && doubt(p.alpha) < 1) kind = 'precis'; else p.alpha = quick; }
+  if (!p.alpha || doubt(p.alpha) === 1) { p.alpha = new Uint8ClampedArray(p.img.width * p.img.height).fill(255); p.whole = true; return p; }
+  // Vêtement petit dans la photo : on repart de l'original, cadré dessus, pour retrouver du détail.
+  const { width: w, height: h } = p.img, [x0, y0, x1, y1] = bounds(p.alpha, w, h), m = Math.max(x1 - x0, y1 - y0);
+  if (m < 600 && p.scale < 1) {
+    const b = [Math.max(0, (x0 - m * .15) / w), Math.max(0, (y0 - m * .15) / h), Math.min(1, (x1 + m * .15) / w), Math.min(1, (y1 + m * .15) / h)], q = await open(file, b);
+    if (await attempt(q, kind)) { const r = area(q.alpha) / area(p.alpha) * (p.scale / q.scale) ** 2; if (r > .7 && r < 1.4) p = q; }
+  }
+  balance(p); p.rot = tilt(p); return p;
+}
+const UNSURE = .2;
+// Lumière et couleurs : un fond clair et presque gris sert de repère pour le blanc ; une photo sombre est éclaircie.
+export function balance(p) {
+  const { data } = p.img, bg = [[], [], []], lum = []; p.fix = null;
+  for (let i = 0; i < p.alpha.length; i += 7) { const k = i * 4; if (data[k + 3] < 250) return; lum.push(data[k] * .3 + data[k + 1] * .59 + data[k + 2] * .11); if (p.alpha[i] < 8) for (let j = 0; j < 3; j++) bg[j].push(data[k + j]); }
+  const at = (l, q) => l.sort((a, b) => a - b)[l.length * q | 0], m = bg.map(l => at(l, .5)), mean = (m[0] + m[1] + m[2]) / 3;
+  const plain = bg[0].length > lum.length * .05 && mean > 70 && (Math.max(...m) - Math.min(...m)) / Math.max(...m) < .45;
+  const white = m.map(v => plain ? 1 + (Math.max(.75, Math.min(1.5, mean / v)) - 1) * .95 : 1), gain = Math.max(1, Math.min(2.4, 232 / Math.max(1, at(lum, .98)))) ** (plain ? 1 : .6); // sans repère, prudence : un pull gris doit rester gris
+  if (gain > 1.08 || white.some(v => Math.abs(v - 1) > .03)) p.fix = { white, gain };
+}
+// Angle qui remet le vêtement droit, d'après la symétrie de sa forme. 0 s'il n'est pas assez symétrique (chaussure de profil, sac de biais).
+export function tilt(p) {
+  const { width: w, height: h } = p.img, s = Math.max(w, h) / 120, W = Math.ceil(w / s), H = Math.ceil(h / s), on = new Uint8Array(W * H), pts = []; let cx = 0, cy = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (p.alpha[Math.min(h - 1, y * s | 0) * w + Math.min(w - 1, x * s | 0)] > 128) { on[y * W + x] = 1; pts.push([x, y]); cx += x; cy += y; }
+  if (!pts.length) return 0; cx /= pts.length; cy /= pts.length;
+  const mirror = deg => { const a = deg * Math.PI / 180, dx = Math.sin(a), dy = -Math.cos(a); let n = 0; for (const [x, y] of pts) { const u = x - cx, v = y - cy, d = 2 * (u * dx + v * dy), X = Math.round(cx + d * dx - u), Y = Math.round(cy + d * dy - v); if (X >= 0 && X < W && Y >= 0 && Y < H && on[Y * W + X]) n++; } return n / pts.length; };
+  let best = 0, top = mirror(0); const flat = top; for (let a = -35; a <= 35; a++) { const v = mirror(a); if (v > top) { top = v; best = a; } }
+  return Math.abs(best) >= 3 && top > .86 && top - flat > .03 ? -best : 0;
+}
+// Table de correction par canal : réglage automatique, puis luminosité et chaleur choisies à la main.
+function tables(p) {
+  const f = p.auto && p.fix, e = 2 ** (-p.light / 60), m = [1 + p.warm / 250, 1, 1 - p.warm / 250]; if (!f && !p.light && !p.warm) return null;
+  // Au-delà de 85 %, la courbe s'arrondit pour ne pas brûler les clairs.
+  const soft = v => v < .85 ? v : 1 - .15 * Math.exp((.85 - v) / .15);
+  return m.map((k, j) => Uint8ClampedArray.from({ length: 256 }, (_, i) => 255 * (f ? soft(i / 255 * f.white[j] * f.gain) : i / 255) ** e * k));
 }
 export function bounds(a, w, h, t = 40) { let x0 = w, y0 = h, x1 = 0, y1 = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[y * w + x] > t) { if (x < x0) x0 = x; if (x >= x1) x1 = x + 1; if (y < y0) y0 = y; if (y >= y1) y1 = y + 1; } return x1 > x0 ? [x0, y0, x1, y1] : [0, 0, w, h]; }
 
@@ -47,7 +91,7 @@ export function compose(p, size = 640, bg) {
   const td = q.getImageData(0, 0, D, D).data, al = new Uint8Array(D * D); for (let i = 0; i < al.length; i++) al[i] = td[i * 4 + 3];
   const [x0, y0, x1, y1] = bounds(al, D, D), bw = x1 - x0, bh = y1 - y0, k = size * .93 / Math.max(bw, bh), o = canvas(size, size), g = ctx(o);
   g.imageSmoothingQuality = 'high'; g.drawImage(t, x0, y0, bw, bh, (size - bw * k) / 2, (size - bh * k) / 2, bw * k, bh * k);
-  if (p.light || p.warm) { const d = g.getImageData(0, 0, size, size), v = d.data, e = 2 ** (-p.light / 60), m = [1 + p.warm / 250, 1, 1 - p.warm / 250], lut = m.map(f => Uint8ClampedArray.from({ length: 256 }, (_, i) => 255 * Math.pow(i / 255, e) * f));
+  const lut = tables(p); if (lut) { const d = g.getImageData(0, 0, size, size), v = d.data;
     for (let i = 0; i < v.length; i += 4) for (let j = 0; j < 3; j++) v[i + j] = lut[j][v[i + j]]; g.putImageData(d, 0, 0); }
   if (bg) { g.globalCompositeOperation = 'destination-over'; g.fillStyle = bg; g.fillRect(0, 0, size, size); }
   return o;
@@ -56,8 +100,8 @@ const blob = (c, t, q) => new Promise(r => c.toBlob(r, t, q));
 export async function finish(p) { const c = compose(p), b = await blob(c, 'image/webp', .88); return b?.type === 'image/webp' ? b : blob(c, 'image/png'); }
 export const forClaude = p => compose(p, 384, '#f6f6f6').toDataURL('image/jpeg', .8).split(',')[1];
 export function mainColor(p) {
-  const hex = Object.entries(COLORS).filter(([, v]) => v[0] === '#').map(([k, v]) => [k, [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16))]), n = {}, d = p.img.data; let best = 'noir';
-  for (let i = 0; i < p.alpha.length; i += 37) if (p.alpha[i] > 200) { let m = 1e9, k; for (const [name, c] of hex) { const e = (c[0] - d[i * 4]) ** 2 + (c[1] - d[i * 4 + 1]) ** 2 + (c[2] - d[i * 4 + 2]) ** 2; if (e < m) { m = e; k = name; } } n[k] = (n[k] ?? 0) + 1; if (n[k] > (n[best] ?? 0)) best = k; }
+  const hex = Object.entries(COLORS).filter(([, v]) => v[0] === '#').map(([k, v]) => [k, [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16))]), n = {}, d = p.img.data, t = tables(p), v = (i, j) => t ? t[j][d[i * 4 + j]] : d[i * 4 + j]; let best = 'noir';
+  for (let i = 0; i < p.alpha.length; i += 37) if (p.alpha[i] > 200) { let m = 1e9, k; for (const [name, c] of hex) { const e = (c[0] - v(i, 0)) ** 2 + (c[1] - v(i, 1)) ** 2 + (c[2] - v(i, 2)) ** 2; if (e < m) { m = e; k = name; } } n[k] = (n[k] ?? 0) + 1; if (n[k] > (n[best] ?? 0)) best = k; }
   return best;
 }
 

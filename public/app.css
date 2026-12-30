@@ -1,4 +1,4 @@
-:root{color-scheme:light;--bg:light-dark(#fff,#191114);--ink:light-dark(#24131a,#f7ecef);--mute:light-dark(#75616a,#b9a2aa);--line:light-dark(#eadfe3,#3a2930);--band:#7a1733;--pink:light-dark(#ffe1e8,#45202d);--go:light-dark(#7a1733,#ffb3c4);--on:light-dark(#fff,#3b0717);--tile:light-dark(#f6f6f6,#e9e7e8);--card:light-dark(#fff,#24191d);--bad:light-dark(#b3201f,#ff9b94)}
+:root{color-scheme:light;--bg:light-dark(#fff,#191114);--ink:light-dark(#24131a,#f7ecef);--mute:light-dark(#75616a,#b9a2aa);--line:light-dark(#eadfe3,#3a2930);--band:#7a1733;--pink:light-dark(#ffe1e8,#45202d);--go:light-dark(#7a1733,#ffb3c4);--on:light-dark(#fff,#3b0717);--tile:#fff;--card:light-dark(#fff,#24191d);--bad:light-dark(#b3201f,#ff9b94)}
 *{box-sizing:border-box;min-width:0}html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(112px + max(var(--badge,0px),env(safe-area-inset-bottom)))}
 .in{max-width:1080px;margin:auto;padding-inline:max(16px,env(safe-area-inset-left))}
@@ -26,6 +26,9 @@ label.f{display:grid;gap:5px;font-weight:500;font-size:15px}.two{display:grid;gr
 .tile img,.look img{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;display:block}
 .it .n{display:block;text-align:left;font-size:15px;line-height:1.3;margin:7px 4px 0}
 .tile .ok{position:absolute;right:8px;top:8px;width:28px;height:28px;border-radius:50%;background:var(--band);color:#fff;display:grid;place-items:center}.tile .ok svg{width:18px}
+/* Fond blanc : un filet délimite la case, une ombre détache les vêtements détourés, même blancs. */
+.tile,.look{box-shadow:inset 0 0 0 1px var(--line)}.tile .look{box-shadow:none}
+img.cutout{filter:drop-shadow(0 0 1px #0005) drop-shadow(0 3px 4px #0003)}
 .tile .lg{position:absolute;left:7px;top:7px;width:26px;height:26px;border-radius:50%;background:var(--card);color:var(--go);display:grid;place-items:center}.tile .lg svg{width:16px;height:16px}
 .tile[aria-pressed=true]{box-shadow:0 0 0 3px var(--go)}
 .look{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;background:var(--tile);border-radius:22px;overflow:hidden;aspect-ratio:1;width:100%;padding:8px;position:relative}
