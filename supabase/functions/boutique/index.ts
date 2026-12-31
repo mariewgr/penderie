@@ -1,5 +1,5 @@
 // Fonction « boutique » : les IA de Google reconnaissent un vêtement sur sa photo, ou la redessinent comme une photo de catalogue.
-// Secrets requis : GEMINI_API_KEY (projet Google avec facturation), ALLOWED_EMAILS (adresses séparées par des virgules).
+// Secrets requis : GEMINI_API_KEY (la facturation du projet Google ne sert qu'à la photo de boutique), ALLOWED_EMAILS (adresses séparées par des virgules).
 import { createClient } from "npm:@supabase/supabase-js@2.120.1";
 
 const CORS = {
@@ -10,7 +10,8 @@ const CORS = {
 const reply = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
-const TAG_MODEL = "gemini-helium";
+// Modèles utilisables sans facturation, du plus rapide au plus lent : on passe au suivant si l'un est saturé ou répond mal.
+const TAG_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-helium"];
 const CATS = ["haut", "pull", "veste", "bas", "short", "robe", "chaussure", "sac", "accessoire"];
 const COLORS = ["noir", "blanc", "gris", "beige", "camel", "marron", "bleu", "marine", "vert", "kaki", "jaune", "orange", "rouge", "bordeaux", "rose", "violet", "multicolore"];
 const STYLES = ["casual", "chic", "sport", "soirée"];
@@ -44,18 +45,19 @@ const jpeg = (data: string) => ({ type: "image", mime_type: "image/jpeg", data }
 class Refused extends Error {
   constructor(public status: number, public code: string) { super(code); }
 }
-async function gemini(request: Record<string, unknown>): Promise<Part[]> {
+async function gemini(request: Record<string, unknown>, timeout: number): Promise<Part[]> {
   const res = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
     method: "POST",
     headers: { "x-goog-api-key": Deno.env.get("GEMINI_API_KEY") ?? "", "Content-Type": "application/json", "Api-Revision": "2026-05-20" },
     body: JSON.stringify({ store: false, ...request }), // store: false : Google ne garde pas l'échange dans l'historique du projet.
-    signal: AbortSignal.timeout(140_000),
+    signal: AbortSignal.timeout(timeout),
   });
   if (!res.ok) {
     const text = await res.text();
     console.error(res.status, text.slice(0, 1000));
     if (/API_KEY_INVALID|API key/i.test(text)) throw new Refused(502, "api_key");
-    if (/billing|free.?tier/i.test(text)) throw new Refused(502, "billing");
+    if (res.status === 402) throw new Refused(502, "credit");
+    if (/limit: 0\b/i.test(text)) throw new Refused(502, "billing"); // Modèle sans offre gratuite.
     throw res.status === 429 ? new Refused(429, "rate") : new Refused(502, "google");
   }
   const out = await res.json();
@@ -64,15 +66,25 @@ async function gemini(request: Record<string, unknown>): Promise<Part[]> {
 
 // Un élément par photo ; une réponse au mauvais compte est refusée, car les fiches seraient mélangées.
 async function tag(images: string[]) {
-  const parts = await gemini({
-    model: TAG_MODEL,
-    input: [...images.map(jpeg), { type: "text", text: tagPrompt(images.length) }],
-    generation_config: { thinking_level: "low" },
-    response_format: { type: "text", mime_type: "application/json", schema: TAG_SCHEMA },
-  });
-  const { items } = JSON.parse(parts.map((p) => p.type === "text" ? p.text ?? "" : "").join(""));
-  if (items?.length !== images.length) throw new Error(`${items?.length} fiches pour ${images.length} photos`);
-  return { items };
+  let last: unknown;
+  for (const model of TAG_MODELS) {
+    try {
+      const parts = await gemini({
+        model,
+        input: [...images.map(jpeg), { type: "text", text: tagPrompt(images.length) }],
+        generation_config: { thinking_level: "minimal" },
+        response_format: { type: "text", mime_type: "application/json", schema: TAG_SCHEMA },
+      }, 45_000); // Trois essais tiennent dans les 150 s de Supabase.
+      const { items } = JSON.parse(parts.map((p) => p.type === "text" ? p.text ?? "" : "").join(""));
+      if (items?.length !== images.length) throw new Error(`${items?.length} fiches pour ${images.length} photos`);
+      return { items };
+    } catch (e) {
+      if (e instanceof Refused && ["api_key", "credit"].includes(e.code)) throw e; // Même refus avec tous les modèles.
+      console.error(model, e instanceof Error ? e.message : e);
+      last = e;
+    }
+  }
+  throw last;
 }
 
 async function shop(image: string, hint: string) {
@@ -80,7 +92,7 @@ async function shop(image: string, hint: string) {
     model: SHOP_MODEL,
     input: [jpeg(image), { type: "text", text: shopPrompt(hint) }],
     response_format: { type: "image", background: "transparent", mime_type: "image/png", aspect_ratio: "1:1", image_size: "1K" },
-  });
+  }, 140_000);
   const data = parts.findLast((p) => p.type === "image" && p.data)?.data;
   if (!data) throw new Refused(502, "no_image");
   return { image: data };
@@ -96,7 +108,7 @@ Deno.serve(async (req) => {
   const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!);
   const { data: { user } } = await supabase.auth.getUser(token);
   if (!user?.email) return reply(401, { error: "auth" });
-  // Sans liste d'adresses, tout est refusé : chaque appel est facturé.
+  // Sans liste d'adresses, tout est refusé : chaque appel compte dans ton quota ou ta facture.
   const allowed = (Deno.env.get("ALLOWED_EMAILS") ?? "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
   if (!allowed.includes(user.email.toLowerCase())) return reply(403, { error: "not_allowed" });
 

@@ -41,12 +41,12 @@ Il propose des tenues selon l'occasion et compose la valise. Sans lui, des règl
 
 Le modèle est `claude-opus-5-6`, modifiable dans `index.ts`. Si Claude décline une demande, l'API peut passer à un modèle de secours (`fallbacks`).
 
-### 5. Google : reconnaissance et photo de boutique (facultatif, payant à l'usage)
-À l'ajout d'une photo, `gemini-helium` remplit le nom, la catégorie, la couleur, la saison et le style. Sans lui, tu remplis les fiches à la main.
+### 5. Google : reconnaissance (gratuite) et photo de boutique (payante), facultatif
+À l'ajout d'une photo, Gemini (`gemini-3.5-flash-lite`, puis d'autres modèles s'il est saturé) remplit le nom, la catégorie, la couleur, la saison et le style. Sans lui, tu remplis les fiches à la main.
 
 Dans « Retoucher » ou sur la fiche d'un vêtement déjà enregistré, une IA de Google (`gemini-nano-banana-3`) redessine le vêtement défroissé, sans cintre ni personne. Tu compares et tu choisis ; ta photo est conservée. Environ 0,034 $ par essai, sans offre gratuite.
 
-1. Sur https://aistudio.google.com/apikey, crée une clé dans un projet dont la **facturation est activée**. Fixe-toi un budget ou un plafond de dépenses.
+1. Sur https://aistudio.google.com/apikey, crée une clé. Sans facturation, la reconnaissance marche dans la limite du quota gratuit, et Google peut utiliser les images envoyées pour améliorer ses produits. La photo de boutique demande un projet dont la **facturation est activée** ; fixe-toi alors un plafond de dépenses et mets `boutique: true` dans `public/config.js` pour afficher le bouton.
 2. Supabase, **Edge Functions > Secrets** : ajoute `GEMINI_API_KEY`. `ALLOWED_EMAILS` (étape 4) doit aussi contenir ton adresse.
 3. **Edge Functions > Deploy a new function > Via Editor** : nomme-la `boutique`, colle `supabase/functions/boutique/index.ts`, déploie, puis désactive « Verify JWT » dans ses réglages.
 
