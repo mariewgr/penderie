@@ -98,7 +98,7 @@ export function compose(p, size = 640, bg) {
 }
 const blob = (c, t, q) => new Promise(r => c.toBlob(r, t, q));
 export async function finish(p) { const c = compose(p), b = await blob(c, 'image/webp', .88); return b?.type === 'image/webp' ? b : blob(c, 'image/png'); }
-export const forClaude = p => compose(p, 384, '#f6f6f6').toDataURL('image/jpeg', .8).split(',')[1];
+export const forTag = p => compose(p, 384, '#f6f6f6').toDataURL('image/jpeg', .8).split(',')[1];
 // Ce que reçoit l'IA de boutique : la photo d'origine, plus parlante que le détourage, sauf si tu as retouché le contour toi-même.
 export function forShop(p) {
   if (p.undo.length) return compose(p, 1000, '#fff').toDataURL('image/jpeg', .92).split(',')[1];

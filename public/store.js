@@ -106,6 +106,8 @@ export async function remoteStore({ url, key }) {
     catch (e) { console.warn(e); } finally { filling = false; }
   }
 
+  // Erreur d'une fonction Supabase : le code qu'elle renvoie, ou « missing » si elle n'est pas déployée.
+  const failure = async ({ context: r }) => ({ code: (await r?.json?.().catch(() => null))?.error ?? (r?.status === 404 ? 'missing' : 'unknown') });
   const api = {
     mode: 'supabase', auth: sb.auth, onsync: null,
     get user() { return user; }, set user(u) { user = u; },
@@ -149,17 +151,18 @@ export async function remoteStore({ url, key }) {
     photo: async ref => await tx('photos', 'readonly', p => p.get(ref)) ?? must(await B.download(ref)),
     url: ref => urls[ref] ?? signed[ref]?.[0] ?? '',
     removePhoto: ref => write(ref, { op: 'rm' }, (d, p) => p.delete(ref)),
-    async ask(task, text, images) {
+    async ask(task, text) {
       if (!navigator.onLine) throw { code: 'offline' };
-      const { data, error } = await sb.functions.invoke('claude', { body: { task, text, images } });
-      if (error) { const s = error.context?.status; throw { code: s === 429 ? 'rate' : s === 403 ? 'not_allowed' : s === 404 ? 'missing' : 'claude' }; }
+      const { data, error } = await sb.functions.invoke('claude', { body: { task, text } });
+      if (error) throw await failure(error);
       return data;
     },
-    async shop(image, hint) {
+    // Fonction « boutique » : { tag: [photos] } rend { items }, { image, hint } rend { image }.
+    async google(body) {
       if (!navigator.onLine) throw { code: 'offline' };
-      const { data, error } = await sb.functions.invoke('boutique', { body: { image, hint } });
-      if (error) { const r = error.context, b = await r?.json?.().catch(() => null); throw { code: b?.error ?? (r?.status === 404 ? 'missing' : 'google') }; }
-      return data.image;
+      const { data, error } = await sb.functions.invoke('boutique', { body });
+      if (error) throw await failure(error);
+      return data;
     },
     // Refuse tant que des modifications attendent : la copie de l'appareil est effacée ensuite.
     async signOut() {

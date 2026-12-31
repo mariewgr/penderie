@@ -33,15 +33,17 @@ Le dossier `seed/` sert seulement à cet import. Ne le mets pas en ligne.
 4. Une fois ton compte créé, ferme les inscriptions : **Authentication > Sign In / Providers**, désactive « Allow new users to sign up ».
 
 ### 4. Claude (facultatif, payant à l'usage)
-Il nomme et classe les vêtements, propose des tenues selon l'occasion et compose la valise. Sans lui, tu remplis les fiches à la main et des règles simples font les tenues et la valise.
+Il propose des tenues selon l'occasion et compose la valise. Sans lui, des règles simples s'en chargent.
 
 1. Crée une clé API sur https://platform.claude.com.
 2. Supabase, **Edge Functions > Secrets** : ajoute `ANTHROPIC_API_KEY` et `ALLOWED_EMAILS` (ton adresse ; plusieurs adresses séparées par des virgules). Sans `ALLOWED_EMAILS`, la fonction refuse tout le monde.
 3. **Edge Functions > Deploy a new function > Via Editor** : nomme-la `claude`, colle `supabase/functions/claude/index.ts`, déploie, puis désactive « Verify JWT » dans ses réglages (la fonction vérifie la connexion elle-même).
 
-Le modèle est `claude-opus-5-5`, modifiable dans `index.ts`. Si Claude décline une demande, l'API peut passer à un modèle de secours (`fallbacks`).
+Le modèle est `claude-opus-5-6`, modifiable dans `index.ts`. Si Claude décline une demande, l'API peut passer à un modèle de secours (`fallbacks`).
 
-### 5. Photo de boutique (facultatif, payant à l'usage)
+### 5. Google : reconnaissance et photo de boutique (facultatif, payant à l'usage)
+À l'ajout d'une photo, `gemini-helium` remplit le nom, la catégorie, la couleur, la saison et le style. Sans lui, tu remplis les fiches à la main.
+
 Dans « Retoucher » ou sur la fiche d'un vêtement déjà enregistré, une IA de Google (`gemini-nano-banana-3`) redessine le vêtement défroissé, sans cintre ni personne. Tu compares et tu choisis ; ta photo est conservée. Environ 0,034 $ par essai, sans offre gratuite.
 
 1. Sur https://aistudio.google.com/apikey, crée une clé dans un projet dont la **facturation est activée**. Fixe-toi un budget ou un plafond de dépenses.
@@ -57,14 +59,15 @@ La photo est détourée, éclaircie, débarrassée de sa dominante de couleur, r
 - **Sauvegarde** : icône de compte, « Préparer une sauvegarde ». Le fichier contient aussi les photos. « Restaurer » ajoute ce qui manque, sans rien remplacer.
 
 ## Hors ligne
-Après une première ouverture avec connexion, l'app s'ouvre et se modifie sans réseau. Les modifications attendent sur l'appareil (« 3 à envoyer » en haut) et partent au retour de la connexion, tant que l'app est ouverte. Si la même fiche a été modifiée sur deux appareils, le dernier envoi l'emporte. Claude et la météo ont besoin du réseau. Le détourage marche hors ligne s'il a déjà servi une fois sur l'appareil.
+Après une première ouverture avec connexion, l'app s'ouvre et se modifie sans réseau. Les modifications attendent sur l'appareil (« 3 à envoyer » en haut) et partent au retour de la connexion, tant que l'app est ouverte. Si la même fiche a été modifiée sur deux appareils, le dernier envoi l'emporte. Claude, Google et la météo ont besoin du réseau. Le détourage marche hors ligne s'il a déjà servi une fois sur l'appareil.
 
 Se déconnecter efface la copie gardée sur l'appareil. Sur localhost, le service worker est désactivé.
 
 ## Ce qui part où
 - Le détourage se fait sur l'appareil.
 - Photo détourée, fiches, tenues et voyages : ton projet Supabase, lisibles par ton compte seulement.
-- Avec Claude activé : une petite image détourée, et la liste texte de ta garde-robe, partent chez Anthropic.
+- Avec Google activé : à chaque ajout, une petite image du vêtement détouré (la photo entière si le détourage a échoué) part chez Google.
+- Avec Claude activé : la liste texte de ta garde-robe part chez Anthropic.
 - Photo de boutique, seulement quand tu appuies sur le bouton : la photo entière, fond compris, le nom et la catégorie partent chez Google.
 - Météo : la destination ou ta ville, et les dates, partent chez Open-Meteo.
 

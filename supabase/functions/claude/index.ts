@@ -11,9 +11,6 @@ const CORS = {
 const reply = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
-const CATS = ["haut", "pull", "veste", "bas", "short", "robe", "chaussure", "sac", "accessoire"];
-const COLORS = ["noir", "blanc", "gris", "beige", "camel", "marron", "bleu", "marine", "vert", "kaki", "jaune", "orange", "rouge", "bordeaux", "rose", "violet", "multicolore"];
-const STYLES = ["casual", "chic", "sport", "soirée"];
 const str = { type: "string" }, int = { type: "integer" };
 const arr = (items: unknown) => ({ type: "array", items });
 const obj = (properties: Record<string, unknown>) => ({
@@ -25,15 +22,6 @@ Chaleur : 0 sans objet, 1 été, 2 mi-saison, 3 hiver.
 Format de la garde-robe : numéro|nom|catégorie|couleur|chaleur|style.`;
 
 const TASKS = {
-  tag: {
-    effort: "low",
-    schema: obj({ items: arr(obj({
-      name: str, cat: { type: "string", enum: CATS }, color: { type: "string", enum: COLORS },
-      warm: { type: "integer", enum: [0, 1, 2, 3] }, style: { type: "string", enum: STYLES },
-    })) }),
-    system: `Tu étiquettes des photos de vêtements pour une garde-robe. ${LEGEND}
-Rends un élément par photo, dans l'ordre. Le nom est court, en français, et distingue la pièce (type, couleur, marque ou motif lisible), par exemple « Sweat à capuche Superdry ».`,
-  },
   outfit: {
     effort: "low",
     schema: obj({ items: arr(int), why: str }),
@@ -67,34 +55,25 @@ Deno.serve(async (req) => {
   const allowed = (Deno.env.get("ALLOWED_EMAILS") ?? "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
   if (!allowed.includes(user.email.toLowerCase())) return reply(403, { error: "not_allowed" });
 
-  let body: { task?: string; text?: string; images?: string[] };
+  let body: { task?: string; text?: string };
   try { body = await req.json(); } catch { return reply(400, { error: "json" }); }
   const task = Object.hasOwn(TASKS, body.task ?? "") ? TASKS[body.task as keyof typeof TASKS] : null;
   const text = String(body.text ?? "");
-  const images = Array.isArray(body.images) ? body.images : [];
-  if (!task || !text || text.length > 60_000 || images.length > 8 || images.some((i) => typeof i !== "string" || i.length > 900_000)) {
+  if (!task || !text || text.length > 60_000) {
     return reply(400, { error: "input" });
   }
 
   try {
-    const client = new Anthropic({ timeout: 120_000, maxRetries: 1 });
+    // Supabase coupe à 150 s : une seule tentative, qui a le temps de finir.
+    const client = new Anthropic({ timeout: 140_000, maxRetries: 0 });
     const res = await client.beta.messages.create({
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       max_tokens: 16000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: task.effort, format: { type: "json_schema", schema: task.schema } },
       system: task.system,
-      messages: [{
-        role: "user",
-        content: [
-          ...images.map((data) => ({
-            type: "image" as const,
-            source: { type: "base64" as const, media_type: "image/jpeg" as const, data },
-          })),
-          { type: "text" as const, text },
-        ],
-      }],
+      messages: [{ role: "user", content: text }],
     });
     if (res.stop_reason !== "end_turn") return reply(502, { error: res.stop_reason });
     const out = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
@@ -102,6 +81,7 @@ Deno.serve(async (req) => {
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return reply(429, { error: "rate" });
     if (e instanceof Anthropic.AuthenticationError) return reply(500, { error: "api_key" });
+    if (e instanceof Anthropic.APIError && (e.status === 402 || /credit balance/i.test(e.message))) return reply(502, { error: "credit" });
     console.error(e instanceof Error ? e.message : e);
     return reply(502, { error: "claude" });
   }

@@ -30,7 +30,7 @@ function toast(msg, undo, done, label = 'Annuler') {
   if (undo) { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { toastEl.flush = null; toastEl.hidden = true; undo(); }; toastEl.append(b); }
   toastT = setTimeout(() => { toastEl.hidden = true; toastEl.flush?.(); toastEl.flush = null; }, undo ? 6000 : 3800);
 }
-const claudeMsg = e => ({ offline: 'Claude a besoin d\'une connexion.', rate: 'Claude est très demandé. Réessaie dans un moment.', not_allowed: "Ton adresse n'est pas dans ALLOWED_EMAILS.", missing: "La fonction « claude » n'est pas déployée." })[e?.code] ?? "Claude n'a pas répondu.";
+const claudeMsg = e => ({ offline: 'Claude a besoin d\'une connexion.', rate: 'Claude est très demandé. Réessaie dans un moment.', not_allowed: "Ton adresse n'est pas dans ALLOWED_EMAILS.", missing: "La fonction « claude » n'est pas déployée.", api_key: 'La clé Anthropic est refusée. Vérifie ANTHROPIC_API_KEY.', credit: 'Ton compte Anthropic n\'a plus de crédit.' })[e?.code] ?? "Claude n'a pas répondu.";
 
 // ---------- Morceaux d'interface ----------
 const src = id => esc(store.url(D.items[id]?.photo)), alive = ids => (ids ?? []).filter(i => D.items[i]);
@@ -188,18 +188,23 @@ async function pack(id) {
 
 // ---------- Import ----------
 function queueCard(q) {
-  return `<div class="stack sec" id="q-${q.id}" data-q="${q.id}"><div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:14px"><span class="tile" style="width:132px;flex:none">${q.url ? `<img ${q.p.whole ? '' : 'class="cutout"'} src="${q.url}" alt="Aperçu">` : ''}${q.state === 'cut' ? '<i class="spin"></i>' : ''}</span><div class="stack" style="flex:1"><p class="mute s">${q.state === 'cut' ? (q.load < 1 ? `Chargement de l'outil : ${Math.round(q.load * 100)} %` : 'Détourage en cours…') : q.state === 'err' ? "Cette photo ne s'ouvre pas. Essaies-en une autre." : q.shopWait ? 'Photo de boutique en cours…' : q.mine ? 'Photo de boutique' : q.tag ? 'Claude reconnaît le vêtement…' : q.p.whole ? 'Fond gardé : je n\'ai pas réussi à isoler le vêtement. « Retoucher » permet de l\'effacer.' : q.p.auto && q.p.fix || q.p.rot ? 'Prêt, photo améliorée' : 'Prêt'}</p><div class="row">${q.state === 'ok' ? `<button class="b" data-a="retouch" data-x="${q.id}">Retoucher</button>` : ''}${q.draft ? `<button class="b go" data-a="shopSee" data-x="${q.id}">Voir la photo de boutique</button>` : ''}<button class="b bad" data-a="qdel" data-x="${q.id}">Enlever</button></div></div></div>${q.state === 'ok' ? fields(q.x, `q${q.id}-`) : ''}</div>`;
+  return `<div class="stack sec" id="q-${q.id}" data-q="${q.id}"><div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:14px"><span class="tile" style="width:132px;flex:none">${q.url ? `<img ${q.p.whole ? '' : 'class="cutout"'} src="${q.url}" alt="Aperçu">` : ''}${q.state === 'cut' ? '<i class="spin"></i>' : ''}</span><div class="stack" style="flex:1"><p class="mute s">${q.state === 'cut' ? (q.load < 1 ? `Chargement de l'outil : ${Math.round(q.load * 100)} %` : 'Détourage en cours…') : q.state === 'err' ? "Cette photo ne s'ouvre pas. Essaies-en une autre." : q.shopWait ? 'Photo de boutique en cours…' : q.mine ? 'Photo de boutique' : q.tag ? 'Reconnaissance du vêtement…' : q.p.whole ? 'Fond gardé : je n\'ai pas réussi à isoler le vêtement. « Retoucher » permet de l\'effacer.' : q.p.auto && q.p.fix || q.p.rot ? 'Prêt, photo améliorée' : 'Prêt'}</p><div class="row">${q.state === 'ok' ? `<button class="b" data-a="retouch" data-x="${q.id}">Retoucher</button>` : ''}${q.draft ? `<button class="b go" data-a="shopSee" data-x="${q.id}">Voir la photo de boutique</button>` : ''}<button class="b bad" data-a="qdel" data-x="${q.id}">Enlever</button></div></div></div>${q.state === 'ok' ? fields(q.x, `q${q.id}-`) : ''}</div>`;
 }
 function queueSheet() { show('Nouveaux vêtements', () => `${queue.map(queueCard).join('')}<button class="b" data-a="pickfile">${ic('plus')}Autres photos</button><div class="foot"><button class="b go" style="width:100%" data-a="qsave" id="qsave" ${ready().length ? '' : 'disabled'}>${saveLabel()}</button></div>`); }
 const ready = () => queue.filter(q => q.state === 'ok' && !q.shopWait), saveLabel = () => ready().length ? `Enregistrer (${ready().length})` : queue.some(q => q.state === 'cut') ? 'Détourage en cours…' : queue.some(q => q.shopWait) ? 'Photo de boutique en cours…' : 'Aucune photo à enregistrer';
-// Reporte les réponses de Claude sur la fiche, même déjà enregistrée, sans toucher à ce que tu as rempli ou corrigé.
+// Reporte ce que Google a reconnu sur la fiche, même déjà enregistrée, sans toucher à ce que tu as rempli ou corrigé.
 function applyTags(q) {
   const free = Object.keys(q.x).filter(k => !q.touched.has(k) && q.tags[k] != null), pickTags = l => Object.fromEntries(l.map(k => [k, q.tags[k]]));
   if (!q.saved) return Object.assign(q.x, pickTags(free));
   const x = D.items[q.id], l = x ? free.filter(k => x[k] === q.saved[k] && x[k] !== q.tags[k]) : [];
   if (l.length) { put('items', q.id, { ...x, ...pickTags(l) }); if (!sheet.open) render(); }
 }
-function refreshQ(q) { const el = $('#q-' + q.id); if (!el) return; if (!el.contains(document.activeElement) || document.activeElement.tagName === 'BUTTON') el.outerHTML = queueCard(q); else if (q.url) { const i = el.querySelector('.tile img'); if (i) i.src = q.url; } const b = $('#qsave'); if (b) { b.textContent = saveLabel(); b.disabled = !ready().length; } }
+function refreshQ(q) { const el = $('#q-' + q.id); if (!el) return; if (!el.contains(document.activeElement) || document.activeElement.tagName === 'BUTTON') el.outerHTML = queueCard(q);
+  else { // Saisie en cours : tout se met à jour sauf le champ actif.
+    const t = document.createElement('template'); t.innerHTML = queueCard(q); el.querySelector('.row').replaceWith(t.content.querySelector('.row'));
+    for (const f of el.querySelectorAll('[data-k]')) if (f !== document.activeElement) f.value = q.x[f.dataset.k];
+  }
+  const b = $('#qsave'); if (b) { b.textContent = saveLabel(); b.disabled = !ready().length; } }
 async function preview(q) { const b = await P.finish(q.p); if (q.url) URL.revokeObjectURL(q.url); q.blob = b; q.url = URL.createObjectURL(b); }
 async function addFiles(files) {
   const fresh = [...files].map(file => ({ id: uid(), file, state: 'cut', load: 1, x: { name: '', cat: 'haut', color: 'noir', warm: 2, style: 'casual' }, touched: new Set() })); if (!fresh.length) return;
@@ -212,7 +217,7 @@ async function addFiles(files) {
   const ok = fresh.filter(q => q.state === 'ok' && (q.saved || queue.includes(q)));
   if (store.mode === 'supabase') for (let i = 0; i < ok.length; i += 6) {
     const part = ok.slice(i, i + 6); part.forEach(q => { q.tag = true; refreshQ(q); });
-    try { const r = await store.ask('tag', `Voici ${part.length} photo(s).`, part.map(q => P.forClaude(q.p))); part.forEach((q, n) => { q.tags = r.items?.[n]; if (q.tags) applyTags(q); }); } catch (e) { toast(claudeMsg(e) + ' Remplis les fiches à la main.'); i = ok.length; }
+    try { const r = await store.google({ tag: part.map(q => P.forTag(q.p)) }); part.forEach((q, n) => { q.tags = r.items?.[n]; if (q.tags) applyTags(q); }); } catch (e) { console.error(e); toast(googleMsg(e, "Google n'a pas reconnu les vêtements.") + ' Remplis les fiches à la main.'); i = ok.length; }
     part.forEach(q => { q.tag = false; refreshQ(q); });
   }
 }
@@ -233,12 +238,13 @@ function retouch(q) {
 const shopBlock = ({ act, id = '', wait, again, sent, more = '' }) => store.mode !== 'supabase' ? '' : `<div class="stack sec"><h3>Photo de boutique</h3><p class="mute s">${wait ? 'Jusqu\'à 2 minutes. Garde l\'app ouverte.' : `Une IA de Google redessine le vêtement défroissé, sans cintre ni personne. ${sent} Environ 3 centimes par essai. ${again ? 'La nouvelle remplace la photo de boutique précédente.' : 'Un détail peut changer : tu compares avant de garder.'}`}</p><div class="row"><button class="b" data-a="${act}" data-x="${id}" ${wait ? 'disabled' : ''}>${ic('star')}${wait ? 'En cours…' : again ? 'Refaire la photo de boutique' : 'Créer la photo de boutique'}</button>${more}</div></div>`;
 // a : ta photo, b : celle de boutique, chacune { url, cut }.
 const showPair = (id, a, b, mine, keep) => show('Quelle photo garder ?', () => `<div class="two" id="shop-pair">${[['Ta photo', mine, '', a], ['Photo de boutique', keep, 'go', b]].map(([t, act, c, p]) => `<div class="stack"><span class="tile"><img ${p.cut ? 'class="cutout"' : ''} src="${esc(p.url)}" alt="${t}"></span><button class="b ${c}" style="width:100%" data-a="${act}" data-x="${id}">${t}</button></div>`).join('')}</div><p class="mute s">Vérifie la couleur, le logo et les motifs. Ta photo est conservée dans tous les cas.</p>`);
-const shopMsg = e => ({ offline: 'La photo de boutique a besoin d\'une connexion.', missing: "La fonction « boutique » n'est pas déployée.", not_allowed: "Ton adresse n'est pas dans ALLOWED_EMAILS.", api_key: 'La clé Google est refusée. Vérifie GEMINI_API_KEY.', billing: 'Active la facturation de ton projet Google AI : ce modèle n\'a pas d\'offre gratuite.', rate: 'Limite Google atteinte. Réessaie dans un moment.', no_image: 'Google n\'a pas rendu d\'image pour cette photo.' })[e?.code] ?? "La photo de boutique n'a pas pu être créée.";
+const googleMsg = (e, other) => ({ offline: 'Google a besoin d\'une connexion.', input: 'La fonction « boutique » doit être mise à jour dans Supabase.', missing: "La fonction « boutique » n'est pas déployée.", not_allowed: "Ton adresse n'est pas dans ALLOWED_EMAILS.", api_key: 'La clé Google est refusée. Vérifie GEMINI_API_KEY.', billing: 'Active la facturation de ton projet Google AI : ce modèle n\'a pas d\'offre gratuite.', rate: 'Limite Google atteinte. Réessaie dans un moment.', no_image: 'Google n\'a pas rendu d\'image pour cette photo.' })[e?.code] ?? other;
+const shopMsg = e => googleMsg(e, "La photo de boutique n'a pas pu être créée.");
 async function shop() {
   const r = R, q = r.q, own = q.mine?.p ?? q.p; if (q.shopWait) return; q.shopWait = true; again(); mountR();
-  // La catégorie par défaut n'est pas une information : on ne la donne que si toi ou Claude l'avez choisie.
+  // La catégorie par défaut n'est pas une information : on ne la donne que si toi ou Google l'avez choisie.
   const hint = [q.x.name.trim(), (q.touched.has('cat') || q.tags) && CATS[q.x.cat]].filter(Boolean).join(', ');
-  let msg; try { q.draft = await P.fromShop(await store.shop(P.forShop(own), hint)); } catch (e) { console.error(e); msg = shopMsg(e); }
+  let msg; try { q.draft = await P.fromShop((await store.google({ image: P.forShop(own), hint })).image); } catch (e) { console.error(e); msg = shopMsg(e); }
   q.shopWait = false; if (!queue.includes(q)) return;
   const here = R === r; if (here && !msg) return compare(q);
   if (here) { again(); mountR(); } else refreshQ(q);
@@ -255,7 +261,7 @@ const swapped = x => ({ ...x, ...x.original, shop: !x.shop, original: shown(x) }
 async function shopItem(id) {
   if (shopping.has(id)) return; shopping.add(id); again();
   let msg; try {
-    const x = D.items[id], p = await P.open(await store.photo(ownOf(x).photo)), blob = await P.finish(await P.fromShop(await store.shop(P.forShop(p), `${x.name}, ${CATS[x.cat]}`)));
+    const x = D.items[id], p = await P.open(await store.photo(ownOf(x).photo)), blob = await P.finish(await P.fromShop((await store.google({ image: P.forShop(p), hint: `${x.name}, ${CATS[x.cat]}` })).image));
     // Enregistrée dès son arrivée, sans changer la version affichée : une image payée ne se perd pas si l'app se ferme.
     if (D.items[id]) { const photo = await store.upload(blob), y = D.items[id]; if (y) { const old = shopOf(y)?.photo, fresh = { photo, cut: true }; put('items', id, y.shop ? { ...y, ...fresh } : { ...y, original: fresh }); if (old) store.removePhoto(old).catch(console.error); } }
   } catch (e) { console.error(e); msg = shopMsg(e); }
